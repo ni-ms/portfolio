@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CHECKPOINTS, COURSE_BOUNDS, CAMERA_PRESETS, RAMP_DEFINITIONS, START_STAIRS_RAMP, EXPLORATION_STAIRS_RAMP, RESUME_STAIRS_RAMP } from '../src/game/courseConfig';
+import { CHECKPOINTS, COURSE_BOUNDS, CAMERA_PRESETS, RAMP_DEFINITIONS, START_STAIRS_RAMP, EXPLORATION_STAIRS_RAMP } from '../src/game/courseConfig';
 import { materials, applyGameTheme } from '../src/game/materials';
 import { getQualityPreset, DESKTOP_QUALITY, MOBILE_QUALITY, DETERMINISTIC_REVIEW_QUALITY } from '../src/game/quality';
 
@@ -32,7 +32,7 @@ describe('3D Course Configuration & Landmarks', () => {
     // Foreground-left start rooftop
     expect(startRooftop.mainSlab.surfaceY).toBe(1.2);
     expect(startRooftop.lowerLanding.surfaceY).toBe(0.6);
-    expect(startRooftop.stairs.steps).toBe(4);
+    expect(startRooftop.stairs.steps).toBe(5);
     expect(startRooftop.stairs.rise).toBe(0.6);
     expect(startRooftop.stairs.run).toBe(0.8);
 
@@ -45,7 +45,7 @@ describe('3D Course Configuration & Landmarks', () => {
     expect(explorationRooftop.upperTerrace.surfaceY).toBe(2.6);
     expect(explorationRooftop.lowerTerrace.surfaceY).toBe(1.8);
     expect(explorationRooftop.planters).toHaveLength(2);
-    expect(explorationRooftop.stairs.steps).toBe(4);
+    expect(explorationRooftop.stairs.steps).toBe(5);
     expect(explorationRooftop.stairs.rise).toBe(0.8);
     expect(explorationRooftop.stairs.run).toBe(0.8);
 
@@ -208,23 +208,54 @@ describe('Ramp Configurations & Uphill Direction', () => {
     expect(EXPLORATION_STAIRS_RAMP.uphillDirXZ[1]).toBeCloseTo(-1, 3);
   });
 
-  it('Résumé ramp uphillDirXZ documents actual uphill as +Z (verified from live Rapier normal)', () => {
-    expect(RESUME_STAIRS_RAMP.uphillDirXZ[0]).toBeCloseTo(0, 3);
-    expect(RESUME_STAIRS_RAMP.uphillDirXZ[1]).toBeCloseTo(1, 3); // +Z is uphill
+  it('the Résumé stair reaches the southern roof edge and the new lower landing', () => {
+    const { mainSlab, lowerLanding, ramp } = COURSE_BOUNDS.resumeRooftop;
+    expect(ramp.minY).toBe(lowerLanding.surfaceY);
+    expect(ramp.maxY).toBe(mainSlab.surfaceY);
+    expect(ramp.minZ).toBeCloseTo(mainSlab.position[2] + mainSlab.size[2] / 2);
+    expect(ramp.maxZ).toBeCloseTo(lowerLanding.position[2] - lowerLanding.size[2] / 2);
+    expect(ramp.uphillDirXZ).toEqual([0, -1]);
+    expect(Math.sin(ramp.rotation[0]) / Math.cos(ramp.rotation[0])).toBeCloseTo(ramp.slope);
   });
 
-  it('normal-based rise formula: downhill (-Z) on Résumé ramp gives negative rise (no assist)', () => {
-    const nx = 0, ny = 0.8499, nz = -0.5269;
-    const targetVx = 0, targetVz = -3.0; // forward = -Z = downhill on Résumé ramp
-    const rise = -(nx * targetVx + nz * targetVz) / ny;
-    expect(rise).toBeLessThan(0);
+  it('the first two flights also meet both roof edges and support heights', () => {
+    const { startRooftop, explorationRooftop } = COURSE_BOUNDS;
+    for (const [upper, lower, ramp] of [
+      [startRooftop.mainSlab, startRooftop.lowerLanding, startRooftop.ramp],
+      [explorationRooftop.upperTerrace, explorationRooftop.lowerTerrace, explorationRooftop.ramp],
+    ] as const) {
+      expect(ramp.minY).toBeCloseTo(lower.surfaceY);
+      expect(ramp.maxY).toBeCloseTo(upper.surfaceY);
+      expect(ramp.minZ).toBeCloseTo(upper.position[2] + upper.size[2] / 2);
+      expect(ramp.maxZ).toBeCloseTo(lower.position[2] - lower.size[2] / 2);
+    }
   });
 
-  it('normal-based rise formula: uphill (+Z) on Résumé ramp gives positive rise (assist fires)', () => {
-    const nx = 0, ny = 0.8499, nz = -0.5269;
-    const targetVx = 0, targetVz = 3.0; // +Z = uphill on Résumé ramp
-    const rise = -(nx * targetVx + nz * targetVz) / ny;
-    expect(rise).toBeGreaterThan(0.1);
+  it('aligns the actual top face of each ramp collider with both landings', () => {
+    for (const ramp of RAMP_DEFINITIONS) {
+      const [angle] = ramp.rotation;
+      const [, thickness, length] = ramp.colliderArgs;
+      const [, y, z] = ramp.position;
+      expect(y + Math.cos(angle) * thickness + Math.sin(angle) * length).toBeCloseTo(ramp.maxY);
+      expect(y + Math.cos(angle) * thickness - Math.sin(angle) * length).toBeCloseTo(ramp.minY);
+      expect(z + Math.sin(angle) * thickness - Math.cos(angle) * length).toBeCloseTo(ramp.minZ);
+      expect(z + Math.sin(angle) * thickness + Math.cos(angle) * length).toBeCloseTo(ramp.maxZ);
+    }
+  });
+
+  it('keeps each uphill deck within one jump and aligns the flight approaches', () => {
+    const [westFirst, westSecond, , , eastFirst, eastSecond] = COURSE_BOUNDS.steppingPlatforms;
+    expect(westFirst.position[0]).toBe(westSecond.position[0]);
+    expect(eastFirst.position[2]).toBe(eastSecond.position[2]);
+    for (const elevations of [
+      [1.2, westFirst.surfaceY, westSecond.surfaceY, 3.8],
+      [2.6, eastFirst.surfaceY, eastSecond.surfaceY, 4.2],
+    ]) {
+      for (let i = 1; i < elevations.length; i++) {
+        expect(elevations[i] - elevations[i - 1]).toBeGreaterThan(0);
+        expect(elevations[i] - elevations[i - 1]).toBeLessThan(1);
+      }
+    }
   });
 
   it('normal-based rise formula: Start ramp uphill (-Z) gives positive rise', () => {

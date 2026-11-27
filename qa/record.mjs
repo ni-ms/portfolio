@@ -40,6 +40,73 @@ async function openGame(page, mobile = false) {
   await expect(page.getByTestId(mobile ? 'overlay-exit-btn' : 'inline-exit-btn')).toBeVisible({ timeout: 20_000 });
 }
 
+async function recordFirstLanding(page, context, mobile) {
+  await openGame(page, mobile);
+  if (!mobile) await page.getByTestId('inline-expand-btn').click();
+  await expect(page.getByTestId('overlay-exit-btn')).toBeVisible();
+  await caption(page, mobile ? 'Touch emulation · line up at the lime takeoff mark' : 'Keyboard · line up at the lime takeoff mark');
+  await page.locator('[data-qa-caption]').evaluate((label) => {
+    label.style.inset = '72px auto auto 50%';
+  });
+  await pause(page, 1100);
+
+  if (mobile) {
+    const cdp = await context.newCDPSession(page);
+    const point = async (name, id) => {
+      const box = await page.getByTestId(name).boundingBox();
+      return { id, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const left = await point('dpad-left', 1);
+    const forward = await point('dpad-up', 2);
+    const jump = await point('touch-jump-btn', 3);
+    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await caption(page, 'Left to line up, then hold Forward and tap Jump');
+    await touch('touchStart', [left]);
+    await pause(page, 126);
+    await touch('touchEnd', []);
+    await touch('touchStart', [forward]);
+    await pause(page, 150);
+    await touch('touchStart', [forward, jump]);
+    await pause(page, 280);
+    await touch('touchEnd', []);
+  } else {
+    await caption(page, 'A to line up, W + Space to jump');
+    await page.keyboard.down('KeyA');
+    await pause(page, 126);
+    await page.keyboard.up('KeyA');
+    await page.keyboard.down('KeyW');
+    await pause(page, 160);
+    await page.keyboard.down('Space');
+    await pause(page, 295);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('Space');
+  }
+
+  await pause(page, 750);
+  await caption(page, 'First landing');
+  await pause(page, 1000);
+  if (!mobile) {
+    await page.keyboard.press('KeyR');
+    await caption(page, 'R resets the run');
+    await pause(page, 850);
+  }
+}
+
+async function recordFullCourse(page, mobile) {
+  const { enterFullCourse, runFullCourse } = await import('../tests/e2e/fixtures/full-course.ts');
+  await enterFullCourse(page, true);
+  await caption(page, mobile ? 'Full course · touch emulation' : 'Full course · keyboard');
+  await page.locator('[data-qa-caption]').evaluate(label => { label.style.inset = '122px auto auto 50%'; });
+  await pause(page, 900);
+  await runFullCourse(page, mobile, {
+    checkStairs: true,
+    async onStage(stage) { await caption(page, stage.label); },
+    async onLanding(stage) { if (stage.checkpoint) await pause(page, 320); },
+  });
+  await caption(page, 'Course complete · all three checkpoints');
+  await pause(page, 900);
+}
+
 async function record(file, viewport, run) {
   const mobile = viewport.width === phone.width;
   const context = await browser.newContext({
@@ -63,6 +130,12 @@ async function record(file, viewport, run) {
 }
 
 const tickets = [
+  ['parkour-dusk', desktop, (page) => recordFullCourse(page, false)],
+  ['parkour-city-polish', desktop, (page) => recordFullCourse(page, false)],
+  ['parkour-full-course-keyboard', desktop, (page) => recordFullCourse(page, false)],
+  ['parkour-full-course-touch', phone, (page) => recordFullCourse(page, true)],
+  ['parkour-first-landing-keyboard', desktop, (page, context) => recordFirstLanding(page, context, false)],
+  ['parkour-first-landing-touch', phone, (page, context) => recordFirstLanding(page, context, true)],
   ['T01-routing-and-theme', desktop, async (page) => {
     await page.goto('/');
     await caption(page, 'T01 · Dark default, name link, and arrow-key navigation');
@@ -118,6 +191,25 @@ const tickets = [
     await caption(page, 'Same grid for the ScottyPi and Langmetric case studies');
     await pause(page);
     await page.getByRole('link', { name: /Next project.*Langmetric/ }).click();
+  }],
+  ['projects-github-repositories', desktop, async (page) => {
+    await page.goto('/projects');
+    await caption(page, 'Projects opens with the existing FastCode case study.');
+    await expect(page.getByRole('heading', { name: 'FastCode', exact: true })).toBeVisible();
+    await pause(page, 1250);
+    const heading = page.getByRole('heading', { name: 'More on GitHub', exact: true });
+    await caption(page, 'Scroll past the case studies for the rest of the public repositories.');
+    await heading.evaluate(element => element.scrollIntoView({ behavior: 'smooth' }));
+    await expect(heading).toBeInViewport();
+    await pause(page, 950);
+    const todo = page.getByRole('link', { name: 'todoapp', exact: true });
+    await todo.hover();
+    await expect(todo).toHaveAttribute('href', 'https://github.com/ni-ms/todoapp');
+    await caption(page, 'Repository names link directly to GitHub.');
+    await pause(page, 1500);
+    await page.getByRole('link', { name: 'todo-full-stack', exact: true }).scrollIntoViewIfNeeded();
+    await caption(page, 'The list also includes the Spring Boot and Angular to-do app.');
+    await pause(page, 1450);
   }],
   ['T04-parkour-move-jump-reset', desktop, async (page) => {
     await openGame(page);

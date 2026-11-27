@@ -1,8 +1,19 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { useGLTF } from '@react-three/drei';
 import { GamePoster } from '../components/GamePoster';
+import { sitePath } from '../routing/sitePath';
 import "../styles/home-game.css";
+import { CITY_KIT_ASSET } from './CityKitBuildings';
+import { ROOFTOP_ASSET } from './RooftopArchitecture';
 import { GameExperience } from './GameExperience';
 import { gameStore, useGameStore } from './gameStore';
+import { RUNNER_ASSET } from './runnerAnimation';
+
+// This module is loaded by Play. Start both models before the scene mounts.
+for (const model of [RUNNER_ASSET, ROOFTOP_ASSET]) {
+  useGLTF.preload(sitePath(model), false, false);
+}
+useGLTF.preload(sitePath(CITY_KIT_ASSET), false, true);
 
 export default function GameStage({
   theme = 'dark',

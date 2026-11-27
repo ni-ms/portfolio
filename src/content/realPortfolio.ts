@@ -74,6 +74,7 @@ export interface PortfolioProject {
   thumbnailType: 'rooftop' | 'staircase' | 'schematic';
   url?: string;
   urlLabel?: string;
+  repositoryUrl?: string;
   details: ProjectDetails;
 }
 
@@ -256,6 +257,7 @@ export const portfolioContent: PortfolioContent = {
       thumbnailType: "rooftop",
       url: "https://langmetric.com/",
       urlLabel: "Visit site ↗",
+      repositoryUrl: "https://github.com/ni-ms/langmetric",
       details: {
         service: "Rust service aggregating structured model traces",
         // Factual trace & dashboard objective sourced from DOCX/JSON; avoids unsupported claims

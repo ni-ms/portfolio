@@ -729,9 +729,13 @@ export function GameExperience({
               data-testid="checkpoint-action-banner"
               className="checkpoint-acknowledge-active"
               style={{
-                position: 'relative',
+                position: 'absolute',
+                top: 'calc(max(16px, env(safe-area-inset-top)) + 52px)',
+                insetInline: 16,
+                width: 'fit-content',
+                maxWidth: 'calc(100% - 32px)',
+                marginInline: 'auto',
                 zIndex: 10,
-                alignSelf: 'center',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '12px',

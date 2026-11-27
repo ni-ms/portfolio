@@ -66,6 +66,30 @@ test('project navigation and genuine résumé download are wired through the app
   await expect(page.locator('a[download][href="/resume/Nikhil_Sharma_Resume.pdf"]').first()).toBeVisible();
 });
 
+test('Projects lists GitHub repositories and keeps the case study links', async ({ page, context }) => {
+  await page.goto('/projects');
+  const projects = page.getByRole('main');
+  const repositories = projects.getByRole('region', { name: 'More on GitHub' });
+  const todo = repositories.getByRole('link', { name: 'todoapp', exact: true });
+  const todoUrl = 'https://github.com/ni-ms/todoapp';
+
+  await expect(todo).toHaveAttribute('href', todoUrl);
+  await expect(repositories.getByRole('link', { name: 'todo-full-stack', exact: true }))
+    .toHaveAttribute('href', 'https://github.com/ni-ms/todo-full-stack');
+  await expect(repositories.getByRole('listitem').filter({ hasText: 'tedxbitshyderabad.github.io' }))
+    .toContainText('Fork · Archived');
+  await expect(projects.locator('a[href="https://github.com/ni-ms/18645-yolov8n-optimization"]')).toHaveCount(1);
+  await expect(projects.locator('a[href="https://github.com/ni-ms/langmetric"]')).toHaveCount(1);
+  await expect(projects.getByRole('link', { name: 'Langmetric', exact: true })).toHaveAttribute('href', '/projects/langmetric');
+
+  await context.route(todoUrl, route => route.fulfill({ body: 'Todo App repository' }));
+  const popupPromise = page.waitForEvent('popup');
+  await todo.click();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL(todoUrl);
+  await expect(page).toHaveURL(/\/projects$/);
+});
+
 test('Résumé places Education below Core skills and joins the frame to the footer', async ({ page }) => {
   await page.goto('/resume');
   await page.evaluate(() => document.fonts.ready);

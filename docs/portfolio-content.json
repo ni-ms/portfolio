@@ -99,6 +99,7 @@
       "dates": "Jul 2024 – Present",
       "description": "Built dashboards that turn structured model traces into latency, token usage, and cost insights.",
       "url": "https://langmetric.com/",
+      "repositoryUrl": "https://github.com/ni-ms/langmetric",
       "slug": "langmetric",
       "details": {
         "service": "Rust service aggregating structured model traces",

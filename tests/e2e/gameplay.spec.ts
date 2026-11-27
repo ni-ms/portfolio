@@ -2,6 +2,90 @@ import { test, expect } from '@playwright/test';
 import { openGameplayHarness, getGameplaySnapshot, enterPlayMode, exitPlayMode } from './fixtures/gameplay';
 
 test.describe('Gameplay & GameExperience Durable Tracked Suite', () => {
+  test('the animated runner clears the first gap and settles on the landing', async ({ page }, testInfo) => {
+    const mobile = testInfo.project.name === 'Mobile Target (390x844)';
+    test.skip(!mobile && testInfo.project.name !== 'Desktop Target (1585x992)', 'Keyboard and primary touch targets only');
+    await openGameplayHarness(page);
+    await enterPlayMode(page);
+
+    const start = await getGameplaySnapshot(page);
+    expect(start.landingDetails).toBe(true);
+    expect(start.runnerKnee).toBeDefined();
+    const cdp = mobile ? await page.context().newCDPSession(page) : undefined;
+    async function point(name: string, id: number) {
+      const box = (await page.getByTestId(name).boundingBox())!;
+      return { id, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }
+    const touchPoints = mobile
+      ? { left: await point('dpad-left', 1), forward: await point('dpad-up', 2), jump: await point('touch-jump-btn', 3) }
+      : undefined;
+    const touch = async (type: 'touchStart' | 'touchEnd', ...points: ('left' | 'forward' | 'jump')[]) =>
+      cdp?.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((key) => touchPoints![key]) });
+    type Position = NonNullable<Awaited<ReturnType<typeof getGameplaySnapshot>>['physical']>;
+    async function reach(axis: keyof Position, value: number, direction: -1 | 1 = -1) {
+      await page.waitForFunction(({ axis, value, direction }) => {
+        const position = (window as any).__gameplay.snapshot().physical;
+        return position && direction * (position[axis] - value) >= 0;
+      }, { axis, value, direction }, { timeout: 3000 });
+    }
+
+    // Line up with the landing, then build forward speed from the terrace.
+    if (mobile) await touch('touchStart', 'left');
+    else await page.keyboard.down('KeyA');
+    await reach('x', -3.94);
+    if (mobile) await touch('touchEnd');
+    else await page.keyboard.up('KeyA');
+    if (mobile) await touch('touchStart', 'forward');
+    else await page.keyboard.down('KeyW');
+    await reach('z', 2.91);
+    const approach = await getGameplaySnapshot(page);
+    expect(approach.physical!.x).toBeLessThan(-3.94);
+    expect(approach.runnerKnee).not.toEqual(start.runnerKnee);
+
+    if (mobile) await touch('touchStart', 'forward', 'jump');
+    else await page.keyboard.down('Space');
+    await reach('y', 2.08, 1);
+    const flight = await getGameplaySnapshot(page);
+    expect(flight.input.forward && flight.input.jump).toBe(true);
+    expect(flight.runnerKnee).not.toEqual(approach.runnerKnee);
+    await reach('z', 1.32);
+    if (mobile) await touch('touchEnd', 'forward');
+    else await page.keyboard.up('KeyW');
+
+    await expect.poll(async () => {
+      const { physical, physicalV, grounded } = await getGameplaySnapshot(page);
+      return Boolean(grounded && physical && physicalV && Math.abs(physicalV.y) < 0.1
+        && Math.abs(physical.y - 1.95) < 0.06 && physical.z > 0.6 && physical.z < 1.65);
+    }).toBe(true);
+    const landed = await getGameplaySnapshot(page);
+    expect(landed.input.jump).toBe(true);
+    await page.waitForTimeout(350);
+    const settled = await getGameplaySnapshot(page);
+    expect(settled.physical!.y).toBeCloseTo(landed.physical!.y, 2);
+
+    if (mobile) {
+      await touch('touchEnd');
+      await expect.poll(async () => (await getGameplaySnapshot(page)).input.jump).toBe(false);
+      await page.getByTestId('touch-reset-btn').tap();
+    } else {
+      await page.keyboard.up('Space');
+      await page.keyboard.press('KeyR');
+    }
+    await expect.poll(async () => (await getGameplaySnapshot(page)).physical?.z).toBeCloseTo(3.5, 2);
+
+    if (!mobile) {
+      await page.keyboard.down('KeyS');
+      await reach('z', 5.62, 1);
+      await page.keyboard.up('KeyS');
+      await expect.poll(async () => (await getGameplaySnapshot(page)).physical?.y).toBeCloseTo(0.6, 2);
+
+      await page.keyboard.down('KeyW');
+      await reach('z', 3.65);
+      await page.keyboard.up('KeyW');
+      await expect.poll(async () => (await getGameplaySnapshot(page)).physical?.y).toBeCloseTo(1.2, 2);
+    }
+  });
+
   test('Desktop (1585x992) — Inline Lifecycle, Measured Keyboard Movement & Focus Restoration', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'Desktop Target (1585x992)', 'Desktop target only');
 

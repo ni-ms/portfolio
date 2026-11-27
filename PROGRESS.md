@@ -22,3 +22,23 @@
 - All eight tickets (T01 through T08) are complete, verified, and integrated.
 - Phase is COMPLETED. Active ticket is null.
 - All technical contracts (single property ownership, immediate content availability, live reduced motion, accurate benchmark values, restrained theme transitions, collision-free markers) are satisfied and verified by automated tests.
+
+## GitHub repositories follow-up
+
+- The Projects page links all 63 public repositories returned by GitHub, with two links on featured case-study cards and 61 entries in More on GitHub. The [report](docs/implementation/reports/projects-github-repositories.md) records checks and the next action. [QA recording](qa/recordings/projects-github-repositories.webm).
+
+## Parkour first landing
+
+- Animated Quaternius runner, concrete stairs, service unit and first-landing cornices are integrated. See the [milestone report](docs/implementation/reports/parkour-first-landing.md) and [QA recordings](qa/README.md#parkour-runner-and-first-landing).
+
+## Full rooftop course
+
+- The full route uses supported service decks, a connected Résumé staircase, grounded checkpoints, and a closer follow camera. The [course handoff](docs/implementation/reports/parkour-full-course.md) points to the [recordings](qa/README.md#full-rooftop-course) and measurements.
+
+## Rooftop city polish
+
+- The game has an HDR-derived sky, city streets, stair foot placement, and a repaired ramp transition. The [polish handoff](docs/implementation/reports/parkour-city-polish.md) links the current captures and [demo](qa/recordings/parkour-city-polish.webm).
+
+## Detailed city kit and Qwantani dusk
+
+- The near city uses the original Downtown City building meshes and PBR atlases. The [dusk handoff](docs/implementation/reports/parkour-dusk.md) links the final captures, [recording](qa/recordings/parkour-dusk.webm), and frame checks.

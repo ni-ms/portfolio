@@ -17,11 +17,10 @@ export interface CameraRigProps {
   forceDeterministic?: boolean;
 }
 
-// Responsive desktop overview preset: low-oblique architectural hero perspective
-// calibrated so elevated Work terrace and next-landing badge remain fully within canvas bounds.
+// Keep the skyline above the course in the wider overview.
 const RESPONSIVE_DESKTOP_OVERVIEW = {
-  position: [-0.6, 9.0, 17.5] as [number, number, number],
-  target: [-1.8, 3.0, 0.8] as [number, number, number],
+  position: [-0.6, 6.0, 22.5] as [number, number, number],
+  target: [-1.0, 3.4, 0.65] as [number, number, number],
   zoom: 1.0,
 };
 
@@ -47,6 +46,14 @@ export const CameraRig: React.FC<CameraRigProps> = ({
 
   // Detect system reduced motion preference with live updates
   const prefersReducedMotion = useReducedMotion();
+  const isPlaying = mode === 'play-inline' || mode === 'play-overlay';
+
+  useEffect(() => {
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = isPlaying ? (isMobile ? 44 : 43) : 29;
+      camera.updateProjectionMatrix();
+    }
+  }, [camera, isMobile, isPlaying]);
 
   // Determine current preset based on mode, device, and measured canvas dimensions
   const targetPreset = useMemo(() => {
@@ -72,7 +79,6 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   const tempCamPos = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ clock }, delta) => {
-    const isPlaying = mode === 'play-inline' || mode === 'play-overlay';
     const t = isReview ? 0 : clock.getElapsedTime();
 
     // 1. Calculate desired camera target
@@ -93,23 +99,19 @@ export const CameraRig: React.FC<CameraRigProps> = ({
         pz = livePlayerTransform.position.z;
       }
 
-      // Look slightly ahead of player on course
-      tempTarget.set(px, py + 0.6, pz - 1.2);
+      // Pan with lateral movement while keeping compass directions stable.
+      const lead = THREE.MathUtils.clamp(livePlayerTransform.linvel.x * 0.16, -0.75, 0.75);
+      tempTarget.set(px + lead, py + 0.56, pz - 0.96);
     } else {
       tempTarget.set(...targetPreset.target);
     }
 
     // 2. Calculate desired camera position
     if (isPlaying) {
-      // Follow offset behind & above player (45 deg oblique drone angle)
-      const followOffsetX = 0;
-      const followOffsetY = 9.5;
-      const followOffsetZ = 10.5;
-
       tempCamPos.set(
-        tempTarget.x + followOffsetX,
-        tempTarget.y + followOffsetY,
-        tempTarget.z + followOffsetZ
+        tempTarget.x,
+        tempTarget.y + (isMobile ? 4.35 : 3.65),
+        tempTarget.z + 6.35
       );
     } else {
       // Overview diorama with subtle idle drone hover drift

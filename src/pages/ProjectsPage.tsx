@@ -1,10 +1,15 @@
 import { HeadingWords } from '../components/HeadingWords';
+import { githubRepositories } from '../content/githubRepositories';
 import { portfolioContent } from '../content/realPortfolio';
 import { ProjectCard } from '../components/ProjectCard';
 
 export function ProjectsPage() {
-  const { projects } = portfolioContent;
+  const { projects, links } = portfolioContent;
   const [featuredProject, ...supportingProjects] = projects;
+  const caseStudyRepositories = new Set(projects.map((project) => project.repositoryUrl ?? project.url));
+  const moreRepositories = githubRepositories
+    .map((repository) => ({ ...repository, url: `${links.github}/${repository.name}` }))
+    .filter(({ url }) => !caseStudyRepositories.has(url));
 
   return (
     <div className="portfolio-page portfolio-frame projects-page-container">
@@ -24,6 +29,28 @@ export function ProjectsPage() {
             </div>
           ))}
         </div>
+      </section>
+
+      <section className="portfolio-row" aria-labelledby="github-projects-heading">
+        <header className="portfolio-cell projects-repository-heading">
+          <h2 id="github-projects-heading" className="portfolio-section-heading"><HeadingWords>More on GitHub</HeadingWords></h2>
+        </header>
+        <ul className="projects-supporting-grid projects-repository-grid" role="list">
+          {moreRepositories.map(({ name, url, description, language, fork, archived }) => {
+            const metadata = [language, fork && 'Fork', archived && 'Archived'].filter(Boolean).join(' · ');
+            return (
+              <li className="portfolio-cell project-repository-cell" key={name}>
+                <h3 className="card-title project-repository-title">
+                  <a className="card-title-link" href={url} target="_blank" rel="noreferrer">
+                    {name} <span aria-hidden="true">↗</span>
+                  </a>
+                </h3>
+                {description && <p className="card-description">{description}</p>}
+                {metadata && <p className="card-meta-row">{metadata}</p>}
+              </li>
+            );
+          })}
+        </ul>
       </section>
     </div>
   );

@@ -16,3 +16,6 @@ test-results/
 *.log
 
 .agent-runs/
+
+# Source asset packs. The game uses the optimized exports in public/rooftop/.
+/assets/*.zip

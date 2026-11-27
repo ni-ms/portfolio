@@ -40,7 +40,9 @@ test('Home requests the game only after Play, then releases it on exit', async (
     await expect(page.locator('canvas')).toHaveCount(1);
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL(/#parkour-game$/);
-    await expect.poll(() => gameRequests.some((url) => url.startsWith('/rooftop/'))).toBe(true);
+    expect(gameRequests).toEqual(expect.arrayContaining([
+      '/rooftop/runner.glb', '/rooftop/rooftop-kit.glb', '/rooftop/city-kit.glb', '/rooftop/qwantani-dusk.hdr',
+    ]));
     await exit.click();
     await expect(page.locator('canvas')).toHaveCount(0);
     await expect(play).toBeFocused();

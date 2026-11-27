@@ -25,6 +25,8 @@ export interface GameplaySnapshot {
   rect?: { x: number; y: number; width: number; height: number; top: number; right: number; bottom: number; left: number };
   canvas: number;
   renderFrame?: number;
+  runnerKnee?: [number, number, number, number];
+  landingDetails: boolean;
   locked: boolean;
   scrollY: number;
   focus: string;

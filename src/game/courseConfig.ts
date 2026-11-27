@@ -13,7 +13,7 @@ export interface SteppingPlatform {
   position: [number, number, number];
   size: [number, number, number];
   surfaceY: number;
-  hasPillar?: boolean;
+  structure: 'concrete' | 'steel';
 }
 
 export interface BarrierDefinition {
@@ -44,18 +44,7 @@ export interface RampConfig {
   maxY: number;
   minZ: number;
   maxZ: number;
-  /**
-   * Normalised (x, z) world-space direction that goes *uphill* on this ramp.
-   * The assist fires when the dot product of the player's horizontal move vector
-   * against this direction is positive (player is heading uphill).
-   *
-   * Derived from the ramp's Y-rotation: a rotation of 0 means uphill is -Z;
-   * a rotation of -0.7854 (-45°) rotates that by +45°, giving +X/-Z direction.
-   *
-   * Formula: uphillDirXZ = rotate([0, -1], yRotation)
-   *   x = -sin(yRotation)  (since base uphill is -Z in local space → world +X when yRot<0)
-   *   z = -cos(yRotation)
-   */
+  // Horizontal uphill direction in world space.
   uphillDirXZ: [number, number];
 }
 
@@ -106,54 +95,53 @@ export const CHECKPOINTS: Checkpoint[] = [
   },
 ];
 
-export const START_STAIRS_RAMP: RampConfig = {
-  id: 'ramp-start',
-  name: 'start-stairs-ramp',
-  position: [-3.5, 0.9, 4.8],
-  rotation: [0.6435, 0, 0],
-  colliderArgs: [1.1, 0.05, 0.5],
-  slope: 0.75,
-  halfWidth: 1.1,
-  minY: 0.6,
-  maxY: 1.2,
-  minZ: 4.4,
-  maxZ: 5.2,
-  // Y-rotation = 0 → uphill is -Z: x=-sin(0)=0, z=-cos(0)=-1
-  uphillDirXZ: [0, -1],
-};
+export interface StairFlight {
+  position: [number, number, number];
+  width: number;
+  run: number;
+  rise: number;
+  steps: number;
+}
 
-export const EXPLORATION_STAIRS_RAMP: RampConfig = {
-  id: 'ramp-explorations',
-  name: 'explorations-stairs-ramp',
-  position: [1.0, 2.2, 0.6],
-  rotation: [0.7854, 0, 0],
-  colliderArgs: [1.2, 0.05, 0.5657],
-  slope: 1.0,
-  halfWidth: 1.2,
-  minY: 1.8,
-  maxY: 2.6,
-  minZ: 0.2,
-  maxZ: 1.0,
-  // Y-rotation = 0 → uphill is -Z: x=-sin(0)=0, z=-cos(0)=-1
-  uphillDirXZ: [0, -1],
-};
+export function stairFooting({ position: [x, floor, z], width, run }: StairFlight) {
+  return { position: [x, floor / 2, z] as [number, number, number], size: [width, floor, run] as [number, number, number] };
+}
 
-export const RESUME_STAIRS_RAMP: RampConfig = {
-  id: 'ramp-resume',
-  name: 'resume-stairs-ramp',
-  position: [5.2, 3.6, 3.8],
-  rotation: [-0.555, -0.7854, 0],
-  colliderArgs: [0.7, 0.05, 0.85],
-  slope: 1.0,
-  halfWidth: 0.7,
-  minY: 3.0,
-  maxY: 4.2,
-  minZ: 3.2,
-  maxZ: 4.4,
-  // Y-rotation = -0.7854 but full XYZ Euler gives world normal ≈ [0, 0.850, -0.527].
-  // Actual uphill direction (from physics): +Z (walking toward higher Z goes up the ramp).
-  uphillDirXZ: [0, 1],
-};
+export function stairRails({ position: [x, floor, z], rise, run, width }: StairFlight) {
+  return [-1, 1].map(side => ({
+    position: [x + side * (width / 2 - 0.025), floor + rise / 2 + 0.42, z] as [number, number, number],
+    rotation: [Math.atan(rise / run), 0, 0] as [number, number, number],
+    colliderArgs: [0.041, 0.38, Math.hypot(rise, run) / 2] as [number, number, number],
+  }));
+}
+
+const START_STAIRS: StairFlight = { position: [-3.5, 0.6, 4.8], width: 2.2, run: 0.8, rise: 0.6, steps: 5 };
+const EXPLORATION_STAIRS: StairFlight = { position: [1.0, 1.8, 0.6], width: 2.4, run: 0.8, rise: 0.8, steps: 5 };
+const RESUME_STAIRS: StairFlight = { position: [6.9, 3.0, 4.7], width: 1.65, run: 2.0, rise: 1.2, steps: 5 };
+
+function stairsRamp(id: string, name: string, stairs: StairFlight): RampConfig {
+  const [x, floor, z] = stairs.position;
+  const slope = stairs.rise / stairs.run;
+  const angle = Math.atan(slope);
+  const halfThickness = 0.04;
+  return {
+    id, name, slope,
+    // Center the top face of the collider on the two landing edges.
+    position: [x, floor + stairs.rise / 2 - Math.cos(angle) * halfThickness, z - Math.sin(angle) * halfThickness],
+    rotation: [angle, 0, 0],
+    colliderArgs: [stairs.width / 2, halfThickness, Math.hypot(stairs.run, stairs.rise) / 2],
+    halfWidth: stairs.width / 2,
+    minY: floor,
+    maxY: floor + stairs.rise,
+    minZ: z - stairs.run / 2,
+    maxZ: z + stairs.run / 2,
+    uphillDirXZ: [0, -1],
+  };
+}
+
+export const START_STAIRS_RAMP = stairsRamp('ramp-start', 'start-stairs-ramp', START_STAIRS);
+export const EXPLORATION_STAIRS_RAMP = stairsRamp('ramp-explorations', 'explorations-stairs-ramp', EXPLORATION_STAIRS);
+export const RESUME_STAIRS_RAMP = stairsRamp('ramp-resume', 'resume-stairs-ramp', RESUME_STAIRS);
 
 export const RAMP_DEFINITIONS: RampConfig[] = [
   START_STAIRS_RAMP,
@@ -166,8 +154,8 @@ export const RAMP_DEFINITIONS: RampConfig[] = [
  * Traversal route gaps are deliberately kept open:
  * - Start roof northwest corner open for first jump toward stepping platform 1 ([-4.2, 1.8, 1.125])
  * - Start roof north-center open for stairs descent/ascent
- * - Work roof east edge open for beam jump ([-1.8, 3.1, -3.2])
- * - Explorations east terrace open for stepping stones jump ([3.6, 2.95, 0.0])
+ * - Work roof east edge open for beam jump ([-1.67, 3.1, -3.2])
+ * - Explorations east terrace open for stepping stones jump ([3.95, 2.95, -0.22])
  * - Résumé north edge open for landing
  */
 export const BALUSTRADE_DEFINITIONS: BarrierDefinition[] = [
@@ -252,7 +240,7 @@ export const BALUSTRADE_DEFINITIONS: BarrierDefinition[] = [
     height: 0.88,
     thickness: 0.08,
   },
-  // 10. Résumé Rooftop North Return
+  // 10. Résumé Rooftop North Return and service stair arrival
   {
     id: 'balustrade-resume-north',
     name: 'resume-rooftop-north-balustrade',
@@ -305,13 +293,7 @@ export const COURSE_BOUNDS = {
       size: [2.4, 0.6, 1.2] as [number, number, number],
       surfaceY: 0.6,
     },
-    stairs: {
-      position: [-3.5, 0.6, 4.8] as [number, number, number],
-      steps: 4,
-      width: 2.2,
-      run: 0.8,
-      rise: 0.6,
-    },
+    stairs: START_STAIRS,
     ramp: START_STAIRS_RAMP,
     spawnPosition: [-3.5, 1.7, 3.5] as [number, number, number],
     floorArrowsPosition: [-3.5, 1.205, 3.2] as [number, number, number],
@@ -349,19 +331,13 @@ export const COURSE_BOUNDS = {
       size: [4.6, 1.8, 1.4] as [number, number, number],
       surfaceY: 1.8,
     },
-    stairs: {
-      position: [1.0, 1.8, 0.6] as [number, number, number],
-      steps: 4,
-      width: 2.4,
-      run: 0.8,
-      rise: 0.8,
-    },
+    stairs: EXPLORATION_STAIRS,
     ramp: EXPLORATION_STAIRS_RAMP,
     beaconPosition: [1.2, 2.6, 0.2] as [number, number, number],
     spawnPosition: [1.2, 3.1, 0.0] as [number, number, number],
     planters: [
-      { position: [-1.2, 2.6, -1.9] as [number, number, number], size: [0.6, 0.45, 1.8] as [number, number, number] },
-      { position: [3.2, 2.6, -1.9] as [number, number, number], size: [0.6, 0.45, 1.8] as [number, number, number] },
+      { position: [-1.2, 2.6, -1.20] as [number, number, number], size: [0.6, 0.45, 1.16] as [number, number, number] },
+      { position: [3.2, 2.6, -1.32] as [number, number, number], size: [0.6, 0.45, 1.24] as [number, number, number] },
     ],
   },
 
@@ -377,19 +353,18 @@ export const COURSE_BOUNDS = {
     beaconPosition: [6.0, 4.2, 1.0] as [number, number, number],
     spawnPosition: [6.0, 4.7, 1.4] as [number, number, number],
     overheadFrame: {
-      center: [6.9, 5.4, 1.5] as [number, number, number],
-      width: 2.8,
+      center: [7.71, 5.4, 1.45] as [number, number, number],
+      width: 1.35,
       height: 2.4,
-      depth: 3.6,
+      depth: 2.8,
       topY: 6.6,
     },
-    stairs: {
-      position: [5.2, 2.1, 3.8] as [number, number, number],
-      steps: 5,
-      width: 1.4,
-      run: 1.2,
-      rise: 1.2,
+    lowerLanding: {
+      position: [6.9, 1.5, 6.4] as [number, number, number],
+      size: [2.0, 3.0, 1.4] as [number, number, number],
+      surfaceY: 3.0,
     },
+    stairs: RESUME_STAIRS,
     ramp: RESUME_STAIRS_RAMP,
   },
 
@@ -401,46 +376,51 @@ export const COURSE_BOUNDS = {
       position: [-4.2, 1.8, 1.125] as [number, number, number],
       size: [1.4, 0.3, 1.05] as [number, number, number],
       surfaceY: 1.95,
-      hasPillar: true,
+      structure: 'concrete',
     },
     {
       id: 'step-start-work-2',
-      position: [-4.5, 2.65, -0.55] as [number, number, number],
+      position: [-4.2, 2.71, -0.55] as [number, number, number],
       size: [1.5, 0.3, 1.7] as [number, number, number],
-      surfaceY: 2.80,
-      hasPillar: true,
+      surfaceY: 2.86,
+      structure: 'concrete',
     },
     // Work to Explorations route
     {
       id: 'beam-work-exp',
-      position: [-1.8, 3.1, -3.2] as [number, number, number],
-      size: [1.8, 0.25, 0.55] as [number, number, number],
+      position: [-1.67, 3.1, -3.2] as [number, number, number],
+      size: [1.85, 0.25, 0.95] as [number, number, number],
       surfaceY: 3.225,
-      hasPillar: true,
+      structure: 'steel',
     },
     {
       id: 'step-work-exp',
-      position: [-0.7, 2.8, -2.0] as [number, number, number],
+      position: [-0.73, 2.8, -2.13] as [number, number, number],
       size: [1.3, 0.3, 1.3] as [number, number, number],
       surfaceY: 2.95,
-      hasPillar: true,
+      structure: 'steel',
     },
     // Explorations to Resume route (unburied, single-jump heights ~0.55m)
     {
       id: 'step-exp-resume-1',
-      position: [3.6, 2.95, 0.0] as [number, number, number],
+      position: [3.95, 2.95, -0.22] as [number, number, number],
       size: [1.3, 0.3, 1.3] as [number, number, number],
       surfaceY: 3.10,
-      hasPillar: true,
+      structure: 'concrete',
     },
     {
       id: 'step-exp-resume-2',
-      position: [4.65, 3.5, 0.45] as [number, number, number],
+      position: [4.78, 3.5, -0.22] as [number, number, number],
       size: [1.2, 0.3, 1.2] as [number, number, number],
       surfaceY: 3.65,
-      hasPillar: true,
+      structure: 'concrete',
     },
   ] as SteppingPlatform[],
+
+  serviceFoundations: [
+    { id: 'west service wing', position: [-4.2, 0.5, 0.1], size: [1.17, 1, 3.0] },
+    { id: 'east service wing', position: [4.48, 0.65, -0.22], size: [1.85, 1.3, 1.05] },
+  ] as ArchitecturalObstacle[],
 
   // Canonical balustrades
   balustrades: BALUSTRADE_DEFINITIONS,
@@ -483,7 +463,7 @@ export const CAMERA_PRESETS: Record<'desktopOverview' | 'mobilePreview' | 'mobil
     zoom: 1.0,
   },
   mobilePlay: {
-    position: [-3.5, 11.5, 13.5],
+    position: [-3.5, 7.0, 8.4],
     target: [-3.5, 1.7, 3.5],
     zoom: 1.0,
   },

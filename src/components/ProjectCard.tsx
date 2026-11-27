@@ -21,7 +21,7 @@ const previews = {
 };
 
 export function ProjectCard({ project, variant = 'full' }: ProjectCardProps) {
-  const { slug, name, subtitle, description, stack, url, dates, details } = project;
+  const { slug, name, subtitle, description, stack, url, repositoryUrl, dates, details } = project;
   const { theme } = useTheme();
   const href = `/projects/${slug}`;
   const featured = variant === 'featured';
@@ -77,6 +77,9 @@ export function ProjectCard({ project, variant = 'full' }: ProjectCardProps) {
                   <a href={url} target="_blank" rel="noreferrer" className="card-external-link">
                     {slug === 'fastcode' ? 'GitHub ↗' : 'Visit site ↗'}
                   </a>
+                )}
+                {repositoryUrl && (
+                  <a href={repositoryUrl} target="_blank" rel="noreferrer" className="card-external-link">GitHub ↗</a>
                 )}
               </div>
             </div>

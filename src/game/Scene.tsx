@@ -1,8 +1,7 @@
-import { sitePath } from '../routing/sitePath';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
-import { Environment, Lightformer } from '@react-three/drei';
+import { CityAtmosphere } from './CityAtmosphere';
 import { GameMode } from '../types/game';
 import { CourseGeometry } from './CourseGeometry';
 import { CameraRig } from './CameraRig';
@@ -26,91 +25,6 @@ export interface SceneProps {
   style?: React.CSSProperties;
 }
 
-/**
- * Procedural local reflection environment baked once per theme change via Drei Environment + Lightformer.
- * Reuses a single stable CubeRenderTarget across theme switches to eliminate PMREM allocation leaks.
- * Memoizes lightformers strictly by theme to prevent spurious recaptures on mode changes or idle renders.
- * Zero network requests, zero remote HDR dependencies; no idle cubemap recapture; PBR fragment sampling cost remains / hardware unmeasured.
- */
-const StudioEnvironment: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) => {
-  const isLight = theme === 'light';
-
-  const lightformers = useMemo(
-    () => (
-      <>
-        {/* Overhead Key Softbox */}
-        <Lightformer
-          form="rect"
-          intensity={isLight ? 1.8 : 2.5}
-          position={[0, 9, 0]}
-          scale={[16, 16, 1]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          color={isLight ? '#FFFFFF' : '#E4EFF2'}
-        />
-
-        {/* Left/West Fill Card: illuminates HVAC intake louvers, metal conduits & west balustrades */}
-        <Lightformer
-          form="rect"
-          intensity={isLight ? 1.6 : 2.2}
-          position={[-10, 4, 4]}
-          scale={[10, 6, 1]}
-          target={[0, 2, 0]}
-          color={isLight ? '#F0F5F2' : '#B8D0D8'}
-        />
-
-        {/* Right/East Rim Card: sharp metallic edge response on rails, pergolas & balustrade glass */}
-        <Lightformer
-          form="rect"
-          intensity={isLight ? 1.5 : 2.0}
-          position={[10, 6, -4]}
-          scale={[10, 6, 1]}
-          target={[0, 2, 0]}
-          color={isLight ? '#E8EFE8' : '#94B0BC'}
-        />
-
-        {/* Front Horizontal Glint Strip: creates crisp horizontal highlight streaks on coping & HVAC shrouds */}
-        <Lightformer
-          form="rect"
-          intensity={isLight ? 2.2 : 2.8}
-          position={[-2, 3, 10]}
-          scale={[18, 1.2, 1]}
-          target={[-2, 2, 0]}
-          color="#FFFFFF"
-        />
-
-        {/* Low Ground Fill Card: soft upward bounce preventing pitch-black equipment undersides */}
-        <Lightformer
-          form="rect"
-          intensity={isLight ? 0.6 : 0.8}
-          position={[0, -6, 0]}
-          scale={[18, 18, 1]}
-          rotation={[Math.PI / 2, 0, 0]}
-          color={isLight ? '#D0D8D4' : '#45565A'}
-        />
-      </>
-    ),
-    [isLight]
-  );
-
-  return (
-    <Environment
-      frames={1}
-      resolution={128}
-      environmentIntensity={isLight ? 0.75 : 0.95}
-    >
-      {lightformers}
-    </Environment>
-  );
-};
-
-/**
- * Lighting rig calibrated for both dark and light architectural themes:
- * - Strong directional key light preserving directional/contact depth on concrete
- * - Genuinely bright pale neutral fill/hemisphere/rim preventing dark shadow dropouts
- * - Softened shadow filtering (shadow-radius 2.5, tuned bias)
- * - Ground-bounce upward fill illuminating under-slab reveals and mechanical equipment
- * - Restrained warm architectural fixture lights at pergola and stair landings
- */
 const Lighting: React.FC<{
   theme: 'dark' | 'light';
   shadowResolution: number;
@@ -133,10 +47,10 @@ const Lighting: React.FC<{
 
       {/* Directional Key Light: Strong directional energy preserving crisp concrete contact depth */}
       <directionalLight
-        position={[-14, 22, 12]}
+        position={[-14, 17, -11]}
         target={lightTarget}
-        intensity={isLight ? 1.65 : 1.75}
-        color={isLight ? '#FFFDF8' : '#F0F6F8'}
+        intensity={isLight ? 2.00 : 1.8}
+        color={isLight ? '#ffe7d6' : '#ffd2ac'}
         castShadow={enableShadows}
         shadow-mapSize-width={shadowResolution}
         shadow-mapSize-height={shadowResolution}
@@ -151,31 +65,24 @@ const Lighting: React.FC<{
         shadow-radius={2.5}
       />
 
-      {/* Soft Ambient Fill: Genuinely bright pale neutral gray-white, eliminating pitch-black shadow dropouts */}
+      {/* Neutral fill preserves the shadow detail in the dark theme. */}
       <ambientLight
-        color={isLight ? '#F5F6F4' : '#C8D2D6'}
-        intensity={isLight ? 0.65 : 0.55}
+        color={isLight ? '#edeffd' : '#c7d4ff'}
+        intensity={isLight ? 0.34 : 0.22}
       />
 
       {/* Hemisphere Light: Atmospheric sky-to-ground graduation separating horizontal decks from vertical walls */}
       <hemisphereLight
-        color={isLight ? '#F8FAF8' : '#B0C4CC'}
-        groundColor={isLight ? '#D4DAD5' : '#48565C'}
-        intensity={isLight ? 0.55 : 0.60}
+        color={isLight ? '#d5e3ff' : '#a8c4ef'}
+        groundColor={isLight ? '#c5afb0' : '#655768'}
+        intensity={isLight ? 0.60 : 0.53}
       />
 
       {/* Opposite Rim Fill Light: Sharp silhouette delineation on reverse geometry */}
       <directionalLight
-        position={[14, 10, -12]}
-        intensity={isLight ? 0.40 : 0.50}
-        color={isLight ? '#E0E6E2' : '#889EA6'}
-      />
-
-      {/* Ground-Bounce Upward Fill Light: Illuminates under-slab reveals and mechanical equipment undersides */}
-      <directionalLight
-        position={[6, -6, 8]}
-        intensity={isLight ? 0.25 : 0.35}
-        color={isLight ? '#D6DDD8' : '#6C8288'}
+        position={[7, 7, 15]}
+        intensity={isLight ? 0.55 : 0.65}
+        color={isLight ? '#eeeaff' : '#bec9ff'}
       />
 
       {/* Warm architectural fixture lights (pergola roof & start stair landing) */}
@@ -307,7 +214,7 @@ export const Scene: React.FC<SceneProps> = ({
           stencil: false,
           depth: true,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: theme === 'light' ? 1.05 : 1.15,
+          toneMappingExposure: theme === 'light' ? 1.05 : 1.00,
         }}
         camera={{
           fov: 29,
@@ -322,20 +229,7 @@ export const Scene: React.FC<SceneProps> = ({
           display: 'block',
         }}
       >
-        {/* Soft atmospheric depth fog dissolving into portfolio theme background */}
-        <fog
-          attach="fog"
-          args={[
-            theme === 'light' ? '#F2F1EA' : '#101414',
-            theme === 'light' ? 28 : 28,
-            theme === 'light' ? 72 : 72,
-          ]}
-        />
-
-        {/* Procedural Local Reflection Environment (Bake-once per theme) */}
-        {theme === 'dark' ? (
-          <Environment files={sitePath('/rooftop/sunset.hdr')} environmentIntensity={0.8} />
-        ) : <StudioEnvironment theme={theme} />}
+        <CityAtmosphere theme={theme} />
 
         {/* Calibrated Lighting Rig */}
         <Lighting

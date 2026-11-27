@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { _roots } from '@react-three/fiber';
+import { Raycaster, Vector3 } from 'three';
 import { GameExperience } from '../../../src/game/GameExperience';
 import { gameStore } from '../../../src/game/gameStore';
 import { livePlayerTransform } from '../../../src/game/playerTransform';
@@ -34,6 +35,14 @@ function body() {
   return found;
 }
 
+let respawns = 0;
+let isRespawning = false;
+gameStore.subscribe(() => {
+  const next = gameStore.getState().isRespawning;
+  if (next && !isRespawning) respawns++;
+  isRespawning = next;
+});
+
 function snapshot() {
   const r = root()?.store?.getState();
   const p = livePlayerTransform;
@@ -48,6 +57,8 @@ function snapshot() {
     p: p.position.toArray(),
     v: p.linvel.toArray(),
     physical: b?.translation(),
+    respawns,
+    cameraDistance: r?.camera.position.distanceTo(p.position),
     physicalV: b?.linvel(),
     frameloop: r?.frameloop,
     hidden: document.hidden,
@@ -55,6 +66,8 @@ function snapshot() {
     rect: document.querySelector('.scene-canvas-container')?.getBoundingClientRect().toJSON(),
     canvas: document.querySelectorAll('canvas').length,
     renderFrame: r?.gl.info.render.frame,
+    runnerKnee: r?.scene.getObjectByName('Parkour runner')?.getObjectByName('calf_l')?.quaternion.toArray(),
+    landingDetails: Boolean(r?.scene.getObjectByName('Rooftop architecture')),
     locked: document.body.classList.contains('scroll-locked'),
     scrollY: window.scrollY,
     focus:
@@ -64,8 +77,24 @@ function snapshot() {
   };
 }
 
+function soles() {
+  const scene = root()?.store?.getState()?.scene;
+  const runner = scene?.getObjectByName('Parkour runner');
+  if (!runner) return [];
+  const treads = scene.getObjectsByProperty('name', 'Stairs_Entrance_Concrete');
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  return ['l', 'r'].map(side => {
+    const point = runner.getObjectByName(`Runner sole ${side}`).getWorldPosition(new Vector3());
+    ray.ray.origin.copy(point).y += 0.55;
+    ray.far = 0.86;
+    const tread = ray.intersectObjects(treads, true)[0]?.point.y;
+    return { y: point.y, tread };
+  });
+}
+
 (window as any).__gameplay = {
   snapshot,
+  soles,
   physics,
   body,
   CHECKPOINTS,
@@ -98,7 +127,7 @@ function App() {
         {mounted && (
           <GameExperience
             theme={theme}
-            forceDeterministic={true}
+            forceDeterministic={!new URLSearchParams(location.search).has('capture')}
             onNavigate={(href) => {
               (window as any).__lastNav = href;
             }}

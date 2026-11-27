@@ -10,7 +10,8 @@ import * as THREE from 'three';
 import { gameStore } from './gameStore';
 import { normalizeMovementInput, JumpController } from './controllerUtils';
 import { updateLivePlayerTransform } from './playerTransform';
-import { RAMP_DEFINITIONS } from './courseConfig';
+import { CHECKPOINTS, RAMP_DEFINITIONS } from './courseConfig';
+import { RUNNER_SCALE, useRunnerAnimation } from './runnerAnimation';
 
 export interface PlayerControllerProps {
   initialPosition?: [number, number, number];
@@ -22,13 +23,20 @@ export interface PlayerControllerProps {
 export function PlayerController({
   initialPosition,
   moveSpeed = 5.2,
-  jumpVelocity = 6.4,
+  jumpVelocity = 6.55,
   playerRef,
 }: PlayerControllerProps) {
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const visualGroupRef = useRef<THREE.Group>(null);
-  const currentRotationY = useRef(0);
-  const hasInitializedRef = useRef(false);
+  const currentRotationY = useRef(Math.PI);
+  const wasOnStairs = useRef(false);
+  const { runner, reducedMotion } = useRunnerAnimation();
+  const directions = useMemo(() => ({
+    forward: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    move: new THREE.Vector3(),
+    up: new THREE.Vector3(0, 1, 0),
+  }), []);
 
   const rapier = useRapier();
   const jumpController = useMemo(() => new JumpController(100, 120, 200), []);
@@ -46,7 +54,6 @@ export function PlayerController({
   // IMPORTANT: Reaching checkpoints during normal traversal must NEVER teleport the player.
   useEffect(() => {
     if (rigidBodyRef.current) {
-      hasInitializedRef.current = true;
       rigidBodyRef.current.setTranslation(
         { x: initialSpawn[0], y: initialSpawn[1], z: initialSpawn[2] },
         true
@@ -60,7 +67,7 @@ export function PlayerController({
         0,
         0,
         0,
-        0,
+        currentRotationY.current,
         true
       );
     }
@@ -94,6 +101,10 @@ export function PlayerController({
       rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
 
       jumpController.reset();
+      wasOnStairs.current = false;
+      runner.reset();
+      currentRotationY.current = Math.PI;
+      if (visualGroupRef.current) visualGroupRef.current.rotation.y = Math.PI;
       updateLivePlayerTransform(sx, sy, sz, 0, 0, 0, currentRotationY.current, true);
       if (playerRef?.current) {
         playerRef.current.position.set(sx, sy, sz);
@@ -116,8 +127,8 @@ export function PlayerController({
     const maxRayDistance = 0.58; // 0.35 to capsule bottom + 0.23 ground margin for ramps/stairs
 
     let isGrounded = false;
+    let groundDistance = Infinity;
     let groundUserData: any = null;
-    let groundNormal: { x: number; y: number; z: number } | null = null;
 
     try {
       const ray = new rapier.rapier.Ray(rayOrigin, rayDir);
@@ -125,7 +136,7 @@ export function PlayerController({
         ? rapier.rapier.QueryFilterFlags.EXCLUDE_SENSORS
         : undefined;
 
-      const hit = rapier.world.castRayAndGetNormal(
+      const hit = rapier.world.castRay(
         ray,
         maxRayDistance,
         true,
@@ -137,13 +148,14 @@ export function PlayerController({
 
       if (hit && hit.timeOfImpact <= maxRayDistance && !hit.collider.isSensor()) {
         isGrounded = true;
+        groundDistance = hit.timeOfImpact;
         groundUserData = hit.collider.parent()?.userData;
-        groundNormal = hit.normal;
       }
     } catch {
       // Fallback: check linear velocity Y near 0 if raycast fails
       const linvel = rb.linvel();
       isGrounded = Math.abs(linvel.y) < 0.15;
+      if (isGrounded) groundDistance = 0;
     }
 
     // Update jump controller and game store
@@ -160,22 +172,34 @@ export function PlayerController({
     const currentLinvel = rb.linvel();
     let newVy = currentLinvel.y;
 
-    if (jumpController.canJump(now, isGrounded)) {
+    if (groundDistance <= 0.4 && currentLinvel.y <= 0.3) {
+      if (groundUserData?.type === 'ground') {
+        store.actions.respawnPlayer();
+        return;
+      }
+      const checkpoint = CHECKPOINTS.find(cp => cp.id === groundUserData?.checkpointId);
+      if (checkpoint && checkpoint.id !== store.currentCheckpointId
+        && Math.hypot(pos.x - checkpoint.position[0], pos.z - checkpoint.position[2]) <= 0.76) {
+        store.actions.reachCheckpoint(checkpoint.id);
+      }
+    }
+
+    const jumped = jumpController.canJump(now, isGrounded);
+    if (jumped) {
       jumpController.executeJump(now);
       newVy = jumpVelocity;
     }
 
     // 6. Camera-relative horizontal movement
-    const camDir = new THREE.Vector3();
+    const { forward: camDir, right: camRight, move: moveDir, up } = directions;
     state.camera.getWorldDirection(camDir);
     camDir.y = 0;
     camDir.normalize();
 
-    const camRight = new THREE.Vector3();
-    camRight.crossVectors(camDir, new THREE.Vector3(0, 1, 0)).normalize();
+    camRight.crossVectors(camDir, up).normalize();
 
     const norm = normalizeMovementInput(input);
-    const moveDir = new THREE.Vector3();
+    moveDir.set(0, 0, 0);
     // norm.z: forward is -1, backward is +1
     moveDir.addScaledVector(camDir, -norm.z);
     // norm.x: right is +1, left is -1
@@ -193,53 +217,42 @@ export function PlayerController({
     const newVx = THREE.MathUtils.damp(currentLinvel.x, targetVx, accel, safeDelta);
     const newVz = THREE.MathUtils.damp(currentLinvel.z, targetVz, accel, safeDelta);
 
-    // Smooth stair climb assist: ONLY when grounded directly on an actual ramp collider and moving up the slope.
-    // Uses the live Rapier surface normal to determine uphill direction — correct for any ramp rotation.
-    // Walking flat ground underneath ramps must NEVER trigger assist (elevation guard prevents this).
-    if (isGrounded && norm.isMoving && !jumpController.isJumping(now) && !input.jump && groundNormal) {
-      for (const ramp of RAMP_DEFINITIONS) {
-        const isRampContact =
-          groundUserData?.name === ramp.name ||
-          (groundUserData?.type === 'ramp' && Math.abs(pos.x - ramp.position[0]) <= ramp.halfWidth + 0.2);
-
-        if (isRampContact) {
-          // Verify player Y is actually at ramp elevation (never on ground slab underneath!)
-          const withinY = pos.y >= ramp.minY - 0.15 && pos.y <= ramp.maxY + 0.35;
-          const withinX = Math.abs(pos.x - ramp.position[0]) <= ramp.halfWidth + 0.15;
-          const withinZ = pos.z >= ramp.minZ - 0.25 && pos.z <= ramp.maxZ + 0.25;
-
-          if (withinY && withinX && withinZ) {
-            // Compute the required upward velocity to follow the ramp surface:
-            //   rise = -(nx * vx + nz * vz) / ny
-            // This is the Y component needed to keep the player on the slope given
-            // their horizontal velocity, derived from the surface normal (nx, ny, nz).
-            // Positive rise means moving uphill; negative means downhill — no assist fires.
-            const { x: nx, y: ny, z: nz } = groundNormal;
-            if (ny > 0.1) { // guard against near-horizontal normals
-              const rise = -(nx * targetVx + nz * targetVz) / ny;
-              if (rise > 0.1) {
-                newVy = Math.max(newVy, rise);
-              }
-            }
-            break;
-          }
-        }
+    const ramp = RAMP_DEFINITIONS.find((flight) => flight.name === groundUserData?.name);
+    const onStairs = ramp !== undefined && groundDistance <= 0.49;
+    if (!jumped && !jumpController.isJumping(now)) {
+      if (onStairs) {
+        const [uphillX, uphillZ] = ramp.uphillDirXZ;
+        // The ramp's end face can have a steep normal. Only the authored slope drives stair motion.
+        const slopeSpeed = (newVx * uphillX + newVz * uphillZ) * ramp.slope;
+        const remainingRise = Math.max(0, ramp.maxY + 0.025 - pos.y);
+        newVy = Math.min(slopeSpeed, remainingRise / Math.max(safeDelta, 1 / 60));
+      } else if (wasOnStairs.current && groundUserData?.type === 'platform' && groundDistance <= 0.49) {
+        newVy = Math.min(newVy, 0);
       }
     }
+    wasOnStairs.current = onStairs;
 
     rb.setLinvel({ x: newVx, y: newVy, z: newVz }, true);
 
     // 7. Visual character orientation
     if (visualGroupRef.current && norm.isMoving && moveDir.lengthSq() > 0.01) {
       const targetAngle = Math.atan2(moveDir.x, moveDir.z);
-      currentRotationY.current = THREE.MathUtils.damp(
-        currentRotationY.current,
-        targetAngle,
-        15,
-        safeDelta
-      );
+      const currentAngle = currentRotationY.current;
+      const difference = THREE.MathUtils.euclideanModulo(targetAngle - currentAngle + Math.PI, 2 * Math.PI) - Math.PI;
+      currentRotationY.current = THREE.MathUtils.damp(currentAngle, currentAngle + difference, 18, safeDelta);
       visualGroupRef.current.rotation.y = currentRotationY.current;
     }
+
+    runner.update(safeDelta, {
+      jumped,
+      grounded: isGrounded,
+      // The controller ray begins 0.35 m above the feet. The longer movement
+      // tolerance lets jumps buffer early, while the pose waits for contact.
+      nearGround: groundDistance <= 0.4,
+      stairContact: onStairs,
+      verticalSpeed: newVy,
+      horizontalSpeed: Math.hypot(currentLinvel.x, currentLinvel.z),
+    }, reducedMotion);
 
     // 8. Update live player transform for CameraRig and diagnostics
     updateLivePlayerTransform(
@@ -278,45 +291,8 @@ export function PlayerController({
       */}
       <CapsuleCollider args={[0.2, 0.2]} position={[0, 0.4, 0]} />
 
-      {/* Lightweight stylized faceless avatar */}
-      <group ref={visualGroupRef}>
-        {/* Main body capsule: matte warm off-white */}
-        <mesh castShadow receiveShadow position={[0, 0.4, 0]}>
-          <capsuleGeometry args={[0.2, 0.4, 8, 16]} />
-          <meshStandardMaterial
-            color="#F2F1EA"
-            roughness={0.3}
-            metalness={0.05}
-          />
-        </mesh>
-
-        {/* Visor / Runner Headband: Electric Acid Lime #D6FF64 */}
-        <mesh castShadow position={[0, 0.52, 0.12]}>
-          <boxGeometry args={[0.26, 0.07, 0.14]} />
-          <meshStandardMaterial
-            color="#D6FF64"
-            emissive="#D6FF64"
-            emissiveIntensity={0.65}
-            roughness={0.2}
-          />
-        </mesh>
-
-        {/* Back harness pack: Dark graphite #21292B */}
-        <mesh castShadow position={[0, 0.38, -0.16]}>
-          <boxGeometry args={[0.2, 0.22, 0.08]} />
-          <meshStandardMaterial color="#21292B" roughness={0.6} />
-        </mesh>
-
-        {/* Back route emblem accent on harness: Electric Acid Lime */}
-        <mesh position={[0, 0.38, -0.205]}>
-          <boxGeometry args={[0.06, 0.12, 0.015]} />
-          <meshStandardMaterial
-            color="#D6FF64"
-            emissive="#D6FF64"
-            emissiveIntensity={0.8}
-            roughness={0.2}
-          />
-        </mesh>
+      <group ref={visualGroupRef} rotation-y={Math.PI}>
+        <primitive object={runner.model} scale={RUNNER_SCALE} />
       </group>
     </RigidBody>
   );

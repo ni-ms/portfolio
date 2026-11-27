@@ -1,8 +1,7 @@
 import React from 'react';
 import { RigidBody, CuboidCollider } from '@react-three/rapier';
 import { gameStore } from './gameStore';
-import { COURSE_BOUNDS, CHECKPOINTS } from './courseConfig';
-import type { CheckpointId } from '../types/game';
+import { COURSE_BOUNDS, stairFooting, stairRails } from './courseConfig';
 
 export interface PhysicsCourseProps {
   children?: React.ReactNode;
@@ -13,10 +12,6 @@ export function PhysicsCourse({
   children,
   showVisuals: _showVisuals = false,
 }: PhysicsCourseProps) {
-  const handleCheckpointEnter = (id: CheckpointId) => {
-    gameStore.getState().actions.reachCheckpoint(id);
-  };
-
   const handleKillPlaneEnter = () => {
     gameStore.getState().actions.respawnPlayer();
   };
@@ -42,7 +37,7 @@ export function PhysicsCourse({
         position={bounds.startRooftop.mainSlab.position}
         friction={0.8}
         restitution={0}
-        userData={{ type: 'platform', name: 'start-rooftop-main' }}
+        userData={{ type: 'platform', name: 'start-rooftop-main', checkpointId: 'cp-start' }}
       >
         <CuboidCollider args={[bounds.startRooftop.mainSlab.size[0] / 2, bounds.startRooftop.mainSlab.size[1] / 2, bounds.startRooftop.mainSlab.size[2] / 2]} />
       </RigidBody>
@@ -76,7 +71,7 @@ export function PhysicsCourse({
         position={bounds.workRooftop.mainSlab.position}
         friction={0.8}
         restitution={0}
-        userData={{ type: 'platform', name: 'work-rooftop-main' }}
+        userData={{ type: 'platform', name: 'work-rooftop-main', checkpointId: 'cp-work' }}
       >
         <CuboidCollider args={[bounds.workRooftop.mainSlab.size[0] / 2, bounds.workRooftop.mainSlab.size[1] / 2, bounds.workRooftop.mainSlab.size[2] / 2]} />
       </RigidBody>
@@ -100,7 +95,7 @@ export function PhysicsCourse({
         position={bounds.explorationRooftop.upperTerrace.position}
         friction={0.8}
         restitution={0}
-        userData={{ type: 'platform', name: 'explorations-upper-terrace' }}
+        userData={{ type: 'platform', name: 'explorations-upper-terrace', checkpointId: 'cp-explorations' }}
       >
         <CuboidCollider args={[bounds.explorationRooftop.upperTerrace.size[0] / 2, bounds.explorationRooftop.upperTerrace.size[1] / 2, bounds.explorationRooftop.upperTerrace.size[2] / 2]} />
       </RigidBody>
@@ -146,9 +141,14 @@ export function PhysicsCourse({
         position={bounds.resumeRooftop.mainSlab.position}
         friction={0.8}
         restitution={0}
-        userData={{ type: 'platform', name: 'resume-rooftop-main' }}
+        userData={{ type: 'platform', name: 'resume-rooftop-main', checkpointId: 'cp-resume' }}
       >
         <CuboidCollider args={[bounds.resumeRooftop.mainSlab.size[0] / 2, bounds.resumeRooftop.mainSlab.size[1] / 2, bounds.resumeRooftop.mainSlab.size[2] / 2]} />
+      </RigidBody>
+
+      <RigidBody type="fixed" position={bounds.resumeRooftop.lowerLanding.position} friction={0.8}
+        userData={{ type: 'platform', name: 'resume-service-landing' }}>
+        <CuboidCollider args={bounds.resumeRooftop.lowerLanding.size.map((axis) => axis / 2) as [number, number, number]} />
       </RigidBody>
 
       {/* Résumé Stairs Ramp */}
@@ -163,6 +163,12 @@ export function PhysicsCourse({
         <CuboidCollider args={bounds.resumeRooftop.ramp.colliderArgs} />
       </RigidBody>
 
+      {stairRails(bounds.resumeRooftop.stairs).map(({ position, rotation, colliderArgs }) => (
+        <RigidBody key={position[0]} type="fixed" position={position} rotation={rotation} userData={{ type: 'barrier' }}>
+          <CuboidCollider args={colliderArgs} />
+        </RigidBody>
+      ))}
+
       {/* 5. STEPPING PLATFORMS & CONNECTING BEAMS */}
       {bounds.steppingPlatforms.map((plat) => (
         <RigidBody
@@ -173,6 +179,20 @@ export function PhysicsCourse({
           userData={{ type: 'platform', name: plat.id }}
         >
           <CuboidCollider args={[plat.size[0] / 2, plat.size[1] / 2, plat.size[2] / 2]} />
+        </RigidBody>
+      ))}
+
+      {[bounds.startRooftop.stairs, bounds.explorationRooftop.stairs, bounds.resumeRooftop.stairs].map(stairs => {
+        const { position, size } = stairFooting(stairs);
+        return (
+          <RigidBody key={position[0]} type="fixed" position={position} userData={{ type: 'foundation' }}>
+            <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} />
+          </RigidBody>
+        );
+      })}
+      {bounds.serviceFoundations.map(({ id, position, size }) => (
+        <RigidBody key={id} type="fixed" position={position} userData={{ type: 'ground' }}>
+          <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} />
         </RigidBody>
       ))}
 
@@ -211,20 +231,6 @@ export function PhysicsCourse({
           userData={{ type: 'obstacle', name: obs.name }}
         >
           <CuboidCollider args={[obs.size[0] / 2, obs.size[1] / 2, obs.size[2] / 2]} />
-        </RigidBody>
-      ))}
-
-      {/* 8. CHECKPOINT SENSOR TRIGGERS */}
-      {CHECKPOINTS.map((cp) => (
-        <RigidBody
-          key={`sensor-${cp.id}`}
-          type="fixed"
-          position={cp.position}
-          sensor
-          onIntersectionEnter={() => handleCheckpointEnter(cp.id)}
-          userData={{ type: 'sensor', checkpointId: cp.id }}
-        >
-          <CuboidCollider args={[1.4, 1.4, 1.4]} />
         </RigidBody>
       ))}
 

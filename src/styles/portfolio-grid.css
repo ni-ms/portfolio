@@ -185,6 +185,50 @@
   border-inline-start: 1px solid var(--grid-rule);
 }
 
+.projects-repository-heading .portfolio-section-heading {
+  margin: 0;
+  scroll-margin-block-start: calc(var(--header-height) + 16px);
+}
+
+.projects-repository-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-repository-cell {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding-block: clamp(18px, 2.4vw, 36px);
+  border-block-start: 1px solid var(--grid-rule);
+  overflow-wrap: anywhere;
+}
+
+.project-repository-title {
+  font-size: clamp(1.15rem, 2.15vw, 1.75rem);
+}
+
+.project-repository-title a {
+  display: inline-block;
+  min-height: 44px;
+  align-content: center;
+}
+
+.project-repository-title span {
+  font-size: 0.75em;
+}
+
+@media (min-width: 901px) {
+  .project-repository-cell:nth-child(even) {
+    border-inline-start: 1px solid var(--grid-rule);
+  }
+
+  .project-repository-cell:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Project case studies */
 .project-detail-container {
   max-width: none;

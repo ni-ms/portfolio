@@ -1,6 +1,6 @@
 # Portfolio QA
 
-Play the individual WebM files below. T01–T08 show the previous QA pass in the local master worktree at base commit `f0d4138`. The latest feature recording is in the follow-up section below. They were freshly recorded in Chrome on this Mac. The mobile clips use browser emulation. Captions describe the actions and are added only during recording.
+Play the individual WebM files below. T01–T08 show the previous QA pass in the local master worktree at base commit `f0d4138`. The recordings use Chrome on this Mac. The mobile clips use browser emulation. Captions describe the actions and are added only during recording.
 
 ## Ticket recordings
 
@@ -14,6 +14,7 @@ Play the individual WebM files below. T01–T08 show the previous QA pass in the
 | [T06](../docs/implementation/tickets/T06.md) | [Mobile click-to-play](recordings/T06-mobile-click-to-play.webm) | Smooth shortcut, static poster before Play, emulated touch controls, and exit |
 | [T07](../docs/implementation/tickets/T07.md) | [Home scroll and cursor](recordings/T07-home-scroll-and-cursor.webm) | Headline reveal, pinned project panel in both directions, artwork hover, lime cursor, and smooth Parkour shortcut |
 | [T08](../docs/implementation/tickets/T08.md) | [Responsive routes and 404](recordings/T08-responsive-route-check.webm) | Mobile menu, About and Contact, browser Back, and a direct unknown route |
+| [Projects follow-up](../docs/implementation/reports/projects-github-repositories.md) | [GitHub repository grid](recordings/projects-github-repositories.webm) | Featured case study, the new GitHub grid, and both to-do apps |
 
 ## Chat request audit
 
@@ -135,3 +136,31 @@ The Pages production build, 87 unit tests, and 24 focused Chrome checks across d
 [Watch the updated demo](recordings/home-projects-cover-and-headings.webm). GSAP keeps the hero in place while the Selected projects panel passes in front of it. The compact heading holds near the top, releases toward Parkour, and returns in reverse. Page titles and section headings use the landing headline's staggered word rise as they enter view. Reduced motion keeps headings immediately readable and uses the normal page flow.
 
 The production build, 87 unit tests, and 24 focused Chrome checks across desktop, tablet, and two phone widths passed. Next action is owner review of the recording or the local home page at `http://localhost:3176/`. This change is local.
+
+## Parkour runner and first landing
+
+| Recording | What to look for |
+| --- | --- |
+| [Keyboard run](recordings/parkour-first-landing-keyboard.webm) | Animated runner, new starting stairs and ledge trim, takeoff, first landing, and keyboard reset |
+| [Touch run](recordings/parkour-first-landing-touch.webm) | Emulated phone with Forward and Jump pressed together through the first landing |
+
+Record again against the local production preview with `QA_BASE_URL=http://127.0.0.1:4182 node qa/record.mjs parkour-first-landing`. See the [implementation report](../docs/implementation/reports/parkour-first-landing.md) for traversal checks and performance measurements.
+
+## Full rooftop course
+
+| Recording | What to look for |
+| --- | --- |
+| [Complete keyboard run](recordings/parkour-full-course-keyboard.webm) | Nine jumps, all three checkpoints, and the supported courtyard and Résumé stair flights |
+| [Complete touch run](recordings/parkour-full-course-touch.webm) | The same continuous route with multiple emulated touch points and the closer phone camera |
+
+The clips use the game QA fixture and real browser input. To record against a local Vite dev server, run `QA_BASE_URL=http://127.0.0.1:3197 node qa/record.mjs parkour-full-course` with Node 24 and installed Chrome. See the [course handoff](../docs/implementation/reports/parkour-full-course.md) for current verification and the production captures.
+
+## Rooftop city and foot placement
+
+[Watch the city polish run](recordings/parkour-city-polish.webm). Follow the same nine jumps past the new streets and buildings, then watch the runner descend and climb both stair flights. The [polish handoff](../docs/implementation/reports/parkour-city-polish.md) includes the tread-contact checks and city screenshots.
+
+To record again against a local Vite dev server, run `QA_BASE_URL=http://127.0.0.1:3207 node qa/record.mjs parkour-city-polish` with Node 24 and installed Chrome.
+
+## Detailed city kit and Qwantani dusk
+
+[Watch the dusk run](recordings/parkour-dusk.webm) or view the [city overview](../design/verification/parkour-dusk/city-overview.jpg). The run shows the authored building facades, shaded materials, and runner foot placement along the same route. To record again against the dev server, run `QA_BASE_URL=http://127.0.0.1:3207 node qa/record.mjs parkour-dusk`.

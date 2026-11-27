@@ -1,5 +1,4 @@
 import React from 'react';
-import { Physics } from '@react-three/rapier';
 import { Scene } from './Scene';
 import { PhysicsCourse } from './PhysicsCourse';
 import { PlayerController } from './PlayerController';
@@ -47,10 +46,8 @@ export const DioramaCanvas: React.FC<DioramaCanvasProps> = ({
         className={className}
         style={style}
       >
-        <Physics gravity={[0, -18, 0]}>
           <PhysicsCourse showVisuals={false} />
           <PlayerController />
-        </Physics>
       </Scene>
     </>
   );

@@ -15,6 +15,7 @@ Play the individual WebM files below. T01–T08 show the previous QA pass in the
 | [T07](../docs/implementation/tickets/T07.md) | [Home scroll and cursor](recordings/T07-home-scroll-and-cursor.webm) | Headline reveal, pinned project panel in both directions, artwork hover, lime cursor, and smooth Parkour shortcut |
 | [T08](../docs/implementation/tickets/T08.md) | [Responsive routes and 404](recordings/T08-responsive-route-check.webm) | Mobile menu, About and Contact, browser Back, and a direct unknown route |
 | [Projects follow-up](../docs/implementation/reports/projects-github-repositories.md) | [GitHub repository grid](recordings/projects-github-repositories.webm) | Featured case study, the new GitHub grid, and both to-do apps |
+| Project search | [Search GitHub projects](recordings/projects-github-search.webm) | Live filtering by name, description, and language, an empty result, and clearing the search |
 
 ## Chat request audit
 
@@ -164,3 +165,23 @@ To record again against a local Vite dev server, run `QA_BASE_URL=http://127.0.0
 ## Detailed city kit and Qwantani dusk
 
 [Watch the dusk run](recordings/parkour-dusk.webm) or view the [city overview](../design/verification/parkour-dusk/city-overview.jpg). The run shows the authored building facades, shaded materials, and runner foot placement along the same route. To record again against the dev server, run `QA_BASE_URL=http://127.0.0.1:3207 node qa/record.mjs parkour-dusk`.
+
+## Orbital station
+
+[Watch the full station run](recordings/orbital-station.webm). The runner crosses the relay decks, changes direction on the eastern transfer pads, and arrives at the departure airlock. The [handoff](../docs/implementation/reports/orbital-station.md) includes the asset inventory, both themes, and keyboard and touch checks.
+
+With the dev server running, use `QA_BASE_URL=http://127.0.0.1:3236 node qa/record.mjs orbital-station` to record the route again.
+
+## Expanded station
+
+[Full route](recordings/station-expansion-route.webm) · [Camera switch](recordings/station-expansion-camera.webm) · [Three service-hatch mantles](recordings/station-mantle.webm). The route continues through the conservatory to the tracking array. Press V or tap the camera button to switch perspectives. Drag to look. Hold toward a striped grip and press Jump to climb.
+
+## Station rendering and HUD
+
+[Gameplay recording](recordings/station-rendering.webm) · [Lighting before](../design/verification/station-shading/before-dark.jpg) · [Lighting after](../design/verification/station-shading/after-dark.jpg) · [Phone HUD](../design/verification/station-hud/after-phone.jpg). See the [rendering handoff](../docs/implementation/reports/station-rendering.md) for static checks and their coverage.
+
+[Phone controls and checkpoint action](recordings/station-hud.webm) shows the playable viewport between the HUD and touch controls.
+
+## Movement and route cleanup
+
+[Full route recording](recordings/station-route-cleanup.webm) · [Launch before](../design/verification/course-cleanup/launch-before.jpg) · [Launch after](../design/verification/course-cleanup/launch-after.jpg) · [Gallery entrance](../design/verification/course-cleanup/gallery-gate.jpg) · [Climb return](../design/verification/course-cleanup/climb-return.jpg). The launch railing leaves the first pad open, the catwalk lands on a separate transfer pad, and the departure gate lines up with its walkway.

@@ -383,7 +383,7 @@ export function TouchControls({ className = '', style }: TouchControlsProps) {
           pointerEvents: 'none',
         }}
       >
-        MOVE + JUMP TO EXPLORE
+        DRAG TO LOOK · HOLD TOWARD GRIP + JUMP TO CLIMB
       </div>
     </div>
   );

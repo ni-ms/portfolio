@@ -42,3 +42,19 @@
 ## Detailed city kit and Qwantani dusk
 
 - The near city uses the original Downtown City building meshes and PBR atlases. The [dusk handoff](docs/implementation/reports/parkour-dusk.md) links the final captures, [recording](qa/recordings/parkour-dusk.webm), and frame checks.
+
+## Env_00 orbital station
+
+The local build replaces the city with a modular orbital dockyard and revises the eastern jump sequence. The [handoff](docs/implementation/reports/orbital-station.md) records the checks and next action. [Full keyboard run](qa/recordings/orbital-station.webm).
+
+## Expanded station
+
+Verified the 15-jump course and five checkpoints with keyboard and emulated touch, three animated service-hatch climbs, and first/third-person switching. All 88 unit tests passed. The [recordings](qa/README.md#expanded-station) and [conservatory capture](design/verification/station-expansion/garden.jpg) are ready for owner review. Next action is to review the local Pages build before publication.
+
+## Station rendering and HUD
+
+Fixed coplanar structural faces, changed the lighting and material response, and separated the HUD from the world viewport. Model validation and scene regression checks run in the Pages workflow. Next action is owner review of the [local rendering changes](docs/implementation/reports/station-rendering.md). [QA recording](qa/recordings/station-rendering.webm).
+
+## Movement and route cleanup
+
+The player controller advances on the fixed physics clock, and the camera follows the rendered runner after interpolation. The Chrome tracking trace dropped from a 1.73–3.57 cm offset to zero in the sampled run. The launch, relay, transfer, gallery and climb junctions share revised visual and physical clearances. Three static regression tests guard landing, tread and handrail placement. The [recording and junction captures](qa/README.md#movement-and-route-cleanup) document the changes. Next action is owner review at the local Pages preview.

@@ -58,6 +58,8 @@ function snapshot() {
     v: p.linvel.toArray(),
     physical: b?.translation(),
     respawns,
+    cameraYaw: r?.camera.rotation.y,
+    runnerVisible: r?.scene.getObjectByName('Parkour runner')?.parent?.visible,
     cameraDistance: r?.camera.position.distanceTo(p.position),
     physicalV: b?.linvel(),
     frameloop: r?.frameloop,
@@ -66,8 +68,9 @@ function snapshot() {
     rect: document.querySelector('.scene-canvas-container')?.getBoundingClientRect().toJSON(),
     canvas: document.querySelectorAll('canvas').length,
     renderFrame: r?.gl.info.render.frame,
+    runnerPose: r?.scene.getObjectByName('Parkour runner')?.userData.pose,
     runnerKnee: r?.scene.getObjectByName('Parkour runner')?.getObjectByName('calf_l')?.quaternion.toArray(),
-    landingDetails: Boolean(r?.scene.getObjectByName('Rooftop architecture')),
+    landingDetails: Boolean(r?.scene.getObjectByName('Station decks')),
     locked: document.body.classList.contains('scroll-locked'),
     scrollY: window.scrollY,
     focus:
@@ -81,7 +84,7 @@ function soles() {
   const scene = root()?.store?.getState()?.scene;
   const runner = scene?.getObjectByName('Parkour runner');
   if (!runner) return [];
-  const treads = scene.getObjectsByProperty('name', 'Stairs_Entrance_Concrete');
+  const treads = scene.getObjectsByProperty('name', 'Station stair treads');
   const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
   return ['l', 'r'].map(side => {
     const point = runner.getObjectByName(`Runner sole ${side}`).getWorldPosition(new Vector3());

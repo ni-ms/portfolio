@@ -1,3 +1,4 @@
+import { OUTER_CHECKPOINTS } from './outerCourse';
 import { Checkpoint, CameraPreset } from '../types/game';
 
 export interface RooftopBounds {
@@ -93,6 +94,7 @@ export const CHECKPOINTS: Checkpoint[] = [
     spawnPosition: [6.0, 4.7, 1.4],
     unlocked: false,
   },
+  ...OUTER_CHECKPOINTS,
 ];
 
 export interface StairFlight {
@@ -109,7 +111,7 @@ export function stairFooting({ position: [x, floor, z], width, run }: StairFligh
 
 export function stairRails({ position: [x, floor, z], rise, run, width }: StairFlight) {
   return [-1, 1].map(side => ({
-    position: [x + side * (width / 2 - 0.025), floor + rise / 2 + 0.42, z] as [number, number, number],
+    position: [x + side * (width / 2 + 0.065), floor + rise / 2 + 0.42, z] as [number, number, number],
     rotation: [Math.atan(rise / run), 0, 0] as [number, number, number],
     colliderArgs: [0.041, 0.38, Math.hypot(rise, run) / 2] as [number, number, number],
   }));
@@ -173,7 +175,7 @@ export const BALUSTRADE_DEFINITIONS: BarrierDefinition[] = [
     id: 'balustrade-start-north',
     name: 'start-rooftop-north-balustrade',
     start: [-5.6, 1.2, 1.6],
-    end: [-4.4, 1.2, 1.6],
+    end: [-5.18, 1.2, 1.6],
     height: 0.88,
     thickness: 0.08,
   },
@@ -209,7 +211,7 @@ export const BALUSTRADE_DEFINITIONS: BarrierDefinition[] = [
     id: 'balustrade-work-east',
     name: 'work-rooftop-east-balustrade',
     start: [-1.7, 3.8, -5.6],
-    end: [-1.7, 3.8, -3.8],
+    end: [-1.7, 3.8, -4.22],
     height: 0.88,
     thickness: 0.08,
   },
@@ -227,7 +229,7 @@ export const BALUSTRADE_DEFINITIONS: BarrierDefinition[] = [
     id: 'balustrade-exp-south',
     name: 'explorations-south-balustrade',
     start: [-1.3, 1.8, 2.4],
-    end: [3.3, 1.8, 2.4],
+    end: [1.50, 1.8, 2.4],
     height: 0.88,
     thickness: 0.08,
   },
@@ -236,7 +238,7 @@ export const BALUSTRADE_DEFINITIONS: BarrierDefinition[] = [
     id: 'balustrade-resume-east',
     name: 'resume-rooftop-east-balustrade',
     start: [8.5, 4.2, -0.7],
-    end: [8.5, 4.2, 3.7],
+    end: [8.5, 4.2, 1.46],
     height: 0.88,
     thickness: 0.08,
   },
@@ -271,6 +273,13 @@ export const ARCHITECTURAL_OBSTACLES: ArchitecturalObstacle[] = [
   },
 ];
 
+// A walk-through gate marks the actual east exit to the pressure gallery.
+export const AIRLOCK_FRAME: ArchitecturalObstacle[] = [
+  { id: 'airlock-north-jamb', name: 'Airlock north jamb', position: [8.17, 5.31, 1.59], size: [0.26, 2.22, 0.18] },
+  { id: 'airlock-south-jamb', name: 'Airlock south jamb', position: [8.17, 5.31, 3.61], size: [0.26, 2.22, 0.18] },
+  { id: 'airlock-header', name: 'Airlock header', position: [8.17, 6.51, 2.60], size: [0.27, 0.18, 2.20] },
+];
+
 export const COURSE_BOUNDS = {
   // Ground slab base
   groundSlab: {
@@ -282,7 +291,7 @@ export const COURSE_BOUNDS = {
   // 1. Foreground-left starting rooftop
   startRooftop: {
     id: 'start-rooftop',
-    name: 'Start Rooftop',
+    name: 'Arrival Dock',
     mainSlab: {
       position: [-3.5, 0.6, 3.0] as [number, number, number],
       size: [4.2, 1.2, 2.8] as [number, number, number],
@@ -303,7 +312,7 @@ export const COURSE_BOUNDS = {
   // 2. Back-left elevated work rooftop
   workRooftop: {
     id: 'work-rooftop',
-    name: 'Work Rooftop (Checkpoint 01)',
+    name: 'Operations Deck (Checkpoint 01)',
     mainSlab: {
       position: [-4.0, 1.9, -3.5] as [number, number, number],
       size: [4.6, 3.8, 4.2] as [number, number, number],
@@ -320,7 +329,7 @@ export const COURSE_BOUNDS = {
   // 3. Central exploration rooftop
   explorationRooftop: {
     id: 'explorations-rooftop',
-    name: 'Exploration Rooftop (Checkpoint 02)',
+    name: 'Transfer Hub (Checkpoint 02)',
     upperTerrace: {
       position: [1.0, 1.3, -1.05] as [number, number, number],
       size: [5.2, 2.6, 2.5] as [number, number, number],
@@ -344,7 +353,7 @@ export const COURSE_BOUNDS = {
   // 4. Far-right elevated résumé rooftop
   resumeRooftop: {
     id: 'resume-rooftop',
-    name: 'Résumé Rooftop (Checkpoint 03)',
+    name: 'Departure Dock (Checkpoint 03)',
     mainSlab: {
       position: [6.9, 2.1, 1.5] as [number, number, number],
       size: [3.2, 4.2, 4.4] as [number, number, number],
@@ -353,10 +362,10 @@ export const COURSE_BOUNDS = {
     beaconPosition: [6.0, 4.2, 1.0] as [number, number, number],
     spawnPosition: [6.0, 4.7, 1.4] as [number, number, number],
     overheadFrame: {
-      center: [7.71, 5.4, 1.45] as [number, number, number],
-      width: 1.35,
+      center: [8.17, 5.4, 2.60] as [number, number, number],
+      width: 0.27,
       height: 2.4,
-      depth: 2.8,
+      depth: 2.20,
       topY: 6.6,
     },
     lowerLanding: {
@@ -373,45 +382,45 @@ export const COURSE_BOUNDS = {
     // Start to Work route
     {
       id: 'step-start-work-1',
-      position: [-4.2, 1.8, 1.125] as [number, number, number],
-      size: [1.4, 0.3, 1.05] as [number, number, number],
+      position: [-4.2, 1.8, 1.06] as [number, number, number],
+      size: [1.4, 0.3, 0.84] as [number, number, number],
       surfaceY: 1.95,
       structure: 'concrete',
     },
     {
       id: 'step-start-work-2',
       position: [-4.2, 2.71, -0.55] as [number, number, number],
-      size: [1.5, 0.3, 1.7] as [number, number, number],
+      size: [1.5, 0.3, 1.40] as [number, number, number],
       surfaceY: 2.86,
       structure: 'concrete',
     },
     // Work to Explorations route
     {
       id: 'beam-work-exp',
-      position: [-1.67, 3.1, -3.2] as [number, number, number],
-      size: [1.85, 0.25, 0.95] as [number, number, number],
+      position: [-1.10, 3.1, -3.59] as [number, number, number],
+      size: [0.94, 0.25, 0.80] as [number, number, number],
       surfaceY: 3.225,
       structure: 'steel',
     },
     {
       id: 'step-work-exp',
-      position: [-0.73, 2.8, -2.13] as [number, number, number],
-      size: [1.3, 0.3, 1.3] as [number, number, number],
+      position: [-0.64, 2.8, -2.76] as [number, number, number],
+      size: [1.20, 0.3, 0.76] as [number, number, number],
       surfaceY: 2.95,
       structure: 'steel',
     },
     // Explorations to Resume route (unburied, single-jump heights ~0.55m)
     {
       id: 'step-exp-resume-1',
-      position: [3.95, 2.95, -0.22] as [number, number, number],
-      size: [1.3, 0.3, 1.3] as [number, number, number],
+      position: [4.11, 2.95, -0.22] as [number, number, number],
+      size: [0.78, 0.3, 1.08] as [number, number, number],
       surfaceY: 3.10,
       structure: 'concrete',
     },
     {
       id: 'step-exp-resume-2',
-      position: [4.78, 3.5, -0.22] as [number, number, number],
-      size: [1.2, 0.3, 1.2] as [number, number, number],
+      position: [4.72, 3.5, 1.04] as [number, number, number],
+      size: [0.88, 0.3, 1.03] as [number, number, number],
       surfaceY: 3.65,
       structure: 'concrete',
     },
@@ -419,7 +428,7 @@ export const COURSE_BOUNDS = {
 
   serviceFoundations: [
     { id: 'west service wing', position: [-4.2, 0.5, 0.1], size: [1.17, 1, 3.0] },
-    { id: 'east service wing', position: [4.48, 0.65, -0.22], size: [1.85, 1.3, 1.05] },
+    { id: 'east service wing', position: [4.48, 0.65, -0.22], size: [1.52, 1.3, 1.05] },
   ] as ArchitecturalObstacle[],
 
   // Canonical balustrades
@@ -428,6 +437,23 @@ export const COURSE_BOUNDS = {
   // Canonical architectural obstacles
   architecturalObstacles: ARCHITECTURAL_OBSTACLES,
 };
+
+// Each service pad bears on a narrower column. Where a plinth exists, start
+// the column at its top so separate solids meet without occupying the same space.
+export const PAD_COLUMNS = COURSE_BOUNDS.steppingPlatforms.map(pad => {
+  const [x, centerY, z] = pad.position;
+  const width = Math.min(pad.size[0], pad.size[2]) * 0.44;
+  const footing = COURSE_BOUNDS.serviceFoundations.find(({position, size}) =>
+    Math.abs(x - position[0]) + width/2 <= size[0]/2 &&
+    Math.abs(z - position[2]) + width/2 <= size[2]/2);
+  const base = footing ? footing.position[1] + footing.size[1]/2 : 0;
+  const top = centerY - pad.size[1]/2;
+  return {
+    id: pad.id + '-column',
+    position: [x, (base+top)/2, z] as [number, number, number],
+    size: [width, top-base, width] as [number, number, number],
+  };
+});
 
 /**
  * Calibrated camera presets:

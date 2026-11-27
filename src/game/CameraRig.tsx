@@ -1,164 +1,80 @@
-import React, { useRef, useEffect, useMemo } from 'react';
-import * as THREE from 'three';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { useRapier } from '@react-three/rapier';
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { GameMode } from '../types/game';
-import { CAMERA_PRESETS } from './courseConfig';
-import { isDeterministicReviewMode } from './quality';
-import { livePlayerTransform } from './playerTransform';
 import { useReducedMotion } from '../motion/reducedMotion';
-import { liveCameraTransition } from '../motion/cameraMotion';
+import { livePlayerTransform } from './playerTransform';
+import { useCameraLook } from './useCameraLook';
 
-export interface CameraRigProps {
-  mode?: GameMode;
-  isMobile?: boolean;
-  playerRef?: React.RefObject<THREE.Object3D | null>;
+interface CameraRigProps {
+  mode: GameMode;
+  firstPerson: boolean;
+  isMobile: boolean;
   playerPosition?: [number, number, number];
-  recenterSignal?: number;
-  forceDeterministic?: boolean;
+  recenterSignal: number;
+  forceDeterministic: boolean;
 }
 
-// Keep the skyline above the course in the wider overview.
-const RESPONSIVE_DESKTOP_OVERVIEW = {
-  position: [-0.6, 6.0, 22.5] as [number, number, number],
-  target: [-1.0, 3.4, 0.65] as [number, number, number],
-  zoom: 1.0,
-};
-
-// Responsive mobile/tablet preview preset: centers player/start and next landing (Work platform)
-// so that start launch cue, player, next landing, and 01/WORK label remain readable without clipping.
-const RESPONSIVE_MOBILE_PREVIEW = {
-  position: [-3.0, 11.2, 17.6] as [number, number, number],
-  target: [-3.2, 3.3, 0.5] as [number, number, number],
-  zoom: 1.0,
-};
-
-export const CameraRig: React.FC<CameraRigProps> = ({
-  mode = 'preview',
-  isMobile = false,
-  playerRef,
-  playerPosition,
-  recenterSignal = 0,
-  forceDeterministic = false,
-}) => {
-  const { camera, size } = useThree();
-  const currentTarget = useRef(new THREE.Vector3().fromArray(RESPONSIVE_DESKTOP_OVERVIEW.target));
-  const isReview = forceDeterministic || isDeterministicReviewMode();
-
-  // Detect system reduced motion preference with live updates
-  const prefersReducedMotion = useReducedMotion();
-  const isPlaying = mode === 'play-inline' || mode === 'play-overlay';
+export function CameraRig({mode, firstPerson, isMobile, playerPosition, recenterSignal, forceDeterministic}: CameraRigProps) {
+  const {camera, gl, size} = useThree();
+  const {world, rapier} = useRapier();
+  const playing = mode !== 'preview';
+  const reduced = useReducedMotion();
+  const look = useCameraLook(gl.domElement, playing);
+  const armLength = useRef(3.2);
+  const anchor = useMemo(() => new Vector3(), []);
+  const direction = useMemo(() => new Vector3(), []);
+  const cameraGuard = useMemo(() => new rapier.Ball(0.12), [rapier]);
 
   useEffect(() => {
-    if (camera instanceof THREE.PerspectiveCamera) {
-      camera.fov = isPlaying ? (isMobile ? 44 : 43) : 29;
-      camera.updateProjectionMatrix();
-    }
-  }, [camera, isMobile, isPlaying]);
+    look.current.yaw = 0;
+    look.current.pitch = 0;
+  }, [recenterSignal, look]);
 
-  // Determine current preset based on mode, device, and measured canvas dimensions
-  const targetPreset = useMemo(() => {
-    if (mode === 'play-overlay' || mode === 'play-inline') {
-      return CAMERA_PRESETS.mobilePlay;
-    }
-    const aspect = size.width / Math.max(1, size.height);
-    const isNarrow = isMobile || size.width < 640 || aspect < 1.55;
-    return isNarrow ? RESPONSIVE_MOBILE_PREVIEW : RESPONSIVE_DESKTOP_OVERVIEW;
-  }, [mode, isMobile, size.width, size.height]);
-
-  // Recenter immediately when signal or targetPreset updates
   useEffect(() => {
-    currentTarget.current.set(...targetPreset.target);
-    if (prefersReducedMotion || isReview) {
-      camera.position.set(...targetPreset.position);
-      camera.lookAt(currentTarget.current);
+    if (!(camera instanceof PerspectiveCamera)) return;
+    camera.fov = playing ? (firstPerson ? 73 : isMobile ? 59 : 55) : 38;
+    camera.near = firstPerson ? 0.035 : 0.07;
+    camera.updateProjectionMatrix();
+  }, [camera, playing, firstPerson, isMobile]);
+
+  useFrame(({clock}, delta) => {
+    if (!playing) {
+      const mobile = isMobile || size.width < 640;
+      const drift = reduced || forceDeterministic ? 0 : Math.sin(clock.elapsedTime * 0.32) * 0.09;
+      camera.position.set(mobile ? -1.9 : 0.7 + drift, mobile ? 4.85 : 4.1, mobile ? 8.7 : 8.05);
+      camera.lookAt(-3.2, 2.0, 0.18);
+      return;
     }
-  }, [recenterSignal, targetPreset, camera, prefersReducedMotion, isReview]);
-
-  // Temp vectors for frame loop calculations
-  const tempTarget = useMemo(() => new THREE.Vector3(), []);
-  const tempCamPos = useMemo(() => new THREE.Vector3(), []);
-
-  useFrame(({ clock }, delta) => {
-    const t = isReview ? 0 : clock.getElapsedTime();
-
-    // 1. Calculate desired camera target
-    if (isPlaying) {
-      let px = targetPreset.target[0];
-      let py = targetPreset.target[1];
-      let pz = targetPreset.target[2];
-
-      if (playerPosition) {
-        [px, py, pz] = playerPosition;
-      } else if (playerRef?.current) {
-        px = playerRef.current.position.x;
-        py = playerRef.current.position.y;
-        pz = playerRef.current.position.z;
-      } else if (livePlayerTransform.position) {
-        px = livePlayerTransform.position.x;
-        py = livePlayerTransform.position.y;
-        pz = livePlayerTransform.position.z;
-      }
-
-      // Pan with lateral movement while keeping compass directions stable.
-      const lead = THREE.MathUtils.clamp(livePlayerTransform.linvel.x * 0.16, -0.75, 0.75);
-      tempTarget.set(px + lead, py + 0.56, pz - 0.96);
-    } else {
-      tempTarget.set(...targetPreset.target);
+    anchor.copy(livePlayerTransform.position);
+    if (playerPosition) anchor.fromArray(playerPosition);
+    const view = look.current;
+    view.yaw += (Number(view.left) - Number(view.right)) * Math.min(delta, 0.08) * 1.85;
+    camera.rotation.order = 'YXZ';
+    if (firstPerson) {
+      camera.position.copy(anchor);
+      camera.position.y += 0.76;
+      camera.rotation.set(view.pitch - 0.07, view.yaw, 0, 'YXZ');
+      return;
     }
 
-    // 2. Calculate desired camera position
-    if (isPlaying) {
-      tempCamPos.set(
-        tempTarget.x,
-        tempTarget.y + (isMobile ? 4.35 : 3.65),
-        tempTarget.z + 6.35
-      );
-    } else {
-      // Overview diorama with subtle idle drone hover drift
-      let driftX = 0;
-      let driftY = 0;
-      let driftZ = 0;
-
-      if (!isReview && !prefersReducedMotion) {
-        driftX = Math.sin(t * 0.45) * 0.22;
-        driftY = Math.sin(t * 0.6) * 0.15;
-        driftZ = Math.cos(t * 0.35) * 0.2;
-      }
-
-      tempCamPos.set(
-        targetPreset.position[0] + driftX,
-        targetPreset.position[1] + driftY,
-        targetPreset.position[2] + driftZ
-      );
-    }
-
-    // 3. Apply live GSAP transition target offsets (frame loop alone writes camera transforms)
-    if (!prefersReducedMotion && !isReview) {
-      tempCamPos.x += liveCameraTransition.posOffset.x;
-      tempCamPos.y += liveCameraTransition.posOffset.y;
-      tempCamPos.z += liveCameraTransition.posOffset.z;
-
-      tempTarget.x += liveCameraTransition.targetOffset.x;
-      tempTarget.y += liveCameraTransition.targetOffset.y;
-      tempTarget.z += liveCameraTransition.targetOffset.z;
-    }
-
-    // 4. Interpolate camera position & lookAt
-    if (prefersReducedMotion || isReview) {
-      // Snap instantly without drift
-      currentTarget.current.copy(tempTarget);
-      camera.position.copy(tempCamPos);
-      camera.lookAt(currentTarget.current);
-    } else {
-      // Smooth cinematic damping
-      const posLerp = Math.min(1, delta * (isPlaying ? 4.5 : 2.5));
-      const targetLerp = Math.min(1, delta * (isPlaying ? 6.0 : 3.0));
-
-      currentTarget.current.lerp(tempTarget, targetLerp);
-      camera.position.lerp(tempCamPos, posLerp);
-      camera.lookAt(currentTarget.current);
-    }
+    anchor.y += 0.74;
+    const elevation = MathUtils.clamp(0.38 - view.pitch, 0.08, 1.10);
+    const horizontal = Math.cos(elevation);
+    direction.set(Math.sin(view.yaw) * horizontal, Math.sin(elevation), Math.cos(view.yaw) * horizontal);
+    const reach = isMobile ? 3.4 : 3.05;
+    // Sweep the complete near-plane footprint, including the wide inline viewport.
+    const halfHeight = camera instanceof PerspectiveCamera ? camera.near * Math.tan(MathUtils.degToRad(camera.fov / 2)) : 0.07;
+    cameraGuard.radius = Math.hypot(halfHeight, halfHeight * size.width / Math.max(1, size.height), 0.07);
+    const hit = world.castShape(anchor, {x:0,y:0,z:0,w:1}, direction, cameraGuard, 0.012, reach, true,
+      rapier.QueryFilterFlags.ONLY_FIXED | rapier.QueryFilterFlags.EXCLUDE_SENSORS);
+    const available = hit ? MathUtils.clamp(hit.time_of_impact - 0.012, 0, reach) : reach;
+    // Retract immediately at a bulkhead. Ease back out once the passage opens.
+    armLength.current = reduced || forceDeterministic || available <= armLength.current
+      ? available : MathUtils.damp(armLength.current, available, 8, delta);
+    camera.position.copy(anchor).addScaledVector(direction, armLength.current);
+    camera.rotation.set(-elevation + 0.12, view.yaw, 0, 'YXZ');
   });
-
   return null;
-};
+}

@@ -1,15 +1,22 @@
+import { useState } from 'react';
 import { HeadingWords } from '../components/HeadingWords';
 import { githubRepositories } from '../content/githubRepositories';
 import { portfolioContent } from '../content/realPortfolio';
 import { ProjectCard } from '../components/ProjectCard';
 
 export function ProjectsPage() {
+  const [query, setQuery] = useState('');
   const { projects, links } = portfolioContent;
   const [featuredProject, ...supportingProjects] = projects;
   const caseStudyRepositories = new Set(projects.map((project) => project.repositoryUrl ?? project.url));
   const moreRepositories = githubRepositories
     .map((repository) => ({ ...repository, url: `${links.github}/${repository.name}` }))
     .filter(({ url }) => !caseStudyRepositories.has(url));
+
+  const searchTerm = query.trim().toLowerCase();
+  const matches = moreRepositories.filter(({ name, description, language }) =>
+    [name, description, language].some(value => value?.toLowerCase().includes(searchTerm))
+  );
 
   return (
     <div className="portfolio-page portfolio-frame projects-page-container">
@@ -34,9 +41,21 @@ export function ProjectsPage() {
       <section className="portfolio-row" aria-labelledby="github-projects-heading">
         <header className="portfolio-cell projects-repository-heading">
           <h2 id="github-projects-heading" className="portfolio-section-heading"><HeadingWords>More on GitHub</HeadingWords></h2>
+          <input
+            className="projects-repository-search"
+            type="search"
+            aria-label="Search GitHub projects by name, description, or language"
+            placeholder="Search by name, description, or language"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+          <p role="status" className="projects-repository-status">
+            {matches.length === 0 ? 'No matching projects. Try another search.' :
+              `${matches.length} ${matches.length === 1 ? 'project' : 'projects'}`}
+          </p>
         </header>
         <ul className="projects-supporting-grid projects-repository-grid" role="list">
-          {moreRepositories.map(({ name, url, description, language, fork, archived }) => {
+          {matches.map(({ name, url, description, language, fork, archived }) => {
             const metadata = [language, fork && 'Fork', archived && 'Archived'].filter(Boolean).join(' · ');
             return (
               <li className="portfolio-cell project-repository-cell" key={name}>

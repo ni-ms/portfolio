@@ -1,5 +1,7 @@
+import '../styles/home-game.css';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Physics } from '@react-three/rapier';
+import { StationDispatch } from './StationDispatch';
+import { ClimbDock } from './ClimbDock';
 import { Scene } from './Scene';
 import { PhysicsCourse } from './PhysicsCourse';
 import { PlayerController } from './PlayerController';
@@ -39,6 +41,17 @@ export function GameExperience({
   const isDeterministicReview = useGameStore((s) => s.isDeterministicReview) || forceDeterministic;
 
   const [isTouchDevice, setIsTouchDevice] = useState(detectTouch);
+  const [firstPerson, setFirstPerson] = useState(false);
+  const toggleCamera = useCallback(() => setFirstPerson(previous => !previous), []);
+  useEffect(() => {
+    if (mode === 'preview') return;
+    const handleViewKey = (event: KeyboardEvent) => {
+      if (event.code === 'KeyV' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
+          !(event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input,textarea,select')))) toggleCamera();
+    };
+    window.addEventListener('keydown', handleViewKey);
+    return () => window.removeEventListener('keydown', handleViewKey);
+  }, [mode, toggleCamera]);
   const [ready, setReady] = useState(false);
   const markReady = useCallback(() => setReady(true), []);
   const started = useRef(false);
@@ -278,6 +291,12 @@ export function GameExperience({
   const isVisible = isDocVisible && (isOverlay || isIntersecting);
   const isSimulating = isPlayActive && isVisible;
 
+  const viewControl = <button type="button" className="station-view-button" data-testid="camera-toggle"
+    aria-label={firstPerson ? 'Switch to third-person camera' : 'Switch to first-person camera'}
+    title="Change camera (V). Drag to look, or turn with Q and E." onClick={toggleCamera}>
+    {firstPerson ? '1st person' : '3rd person'} <kbd>V</kbd>
+  </button>;
+
   // Checkpoint route action prompt when player reaches an unlocked checkpoint
   const showCheckpointAction =
     isPlayActive &&
@@ -288,21 +307,13 @@ export function GameExperience({
   return (
     <div
       ref={rootRef}
-      className={`game-experience-root ${isOverlay ? 'game-experience-overlay-active' : ''} ${className}`}
+      className={`game-experience-root ${isPlayActive ? 'station-playing' : ''} ${isTouchDevice ? 'station-touch' : ''} ${isOverlay ? 'game-experience-overlay-active' : ''} ${className}`}
       style={
         isOverlay
           ? {
               position: 'fixed',
               inset: 0,
               zIndex: 99999,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              backgroundColor: isLight ? 'var(--color-bg, #F2F1EA)' : 'var(--color-bg, #101414)',
-              paddingTop: 'max(16px, env(safe-area-inset-top))',
-              paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
-              paddingLeft: 'max(16px, env(safe-area-inset-left))',
-              paddingRight: 'max(16px, env(safe-area-inset-right))',
               overflow: 'hidden',
               boxSizing: 'border-box',
             }
@@ -317,7 +328,7 @@ export function GameExperience({
       tabIndex={startPlaying && mode === 'play-inline' ? -1 : undefined}
       role={isOverlay ? 'dialog' : 'region'}
       aria-modal={isOverlay ? 'true' : undefined}
-      aria-label={isOverlay ? 'Play course expanded overlay' : 'Interactive 3D Rooftop Course'}
+      aria-label={isOverlay ? 'Play course expanded overlay' : 'Interactive orbital station course'}
     >
       {/* SINGLE PERSISTENT KEYBOARD CONTROLS (active whenever playing) */}
       <KeyboardControls forceActive={isPlayActive} />
@@ -325,17 +336,11 @@ export function GameExperience({
       {/* SINGLE PERSISTENT CANVAS & PHYSICS SIMULATION */}
       <div
         className="game-experience-canvas-container"
-        style={{
-          position: isOverlay ? 'absolute' : 'relative',
-          inset: isOverlay ? 0 : undefined,
-          width: '100%',
-          height: '100%',
-          minWidth: 0,
-          zIndex: 1,
-        }}
       >
         <Scene
           mode={mode}
+          firstPerson={firstPerson}
+          physicsPaused={!isSimulating}
           theme={theme}
           isMobile={isTouchDevice}
           isDeterministicReview={isDeterministicReview}
@@ -350,12 +355,13 @@ export function GameExperience({
           }}
           style={{ width: '100%', height: '100%' }}
         >
-          <Physics gravity={[0, -18, 0]} paused={!isSimulating}>
-            <PhysicsCourse showVisuals={false} />
-            <PlayerController />
-            {startPlaying && <GameReady onReady={markReady} />}
-          </Physics>
+          <PhysicsCourse showVisuals={false} />
+          <ClimbDock />
+          <StationDispatch deterministic={isDeterministicReview} />
+          <PlayerController firstPerson={firstPerson && isPlayActive} />
+          {startPlaying && <GameReady onReady={markReady} />}
         </Scene>
+        {isPlayActive && firstPerson && <div className="station-first-person" aria-hidden="true"><span className="station-reticle" /></div>}
       </div>
 
       {/* PREVIEW MODE UI: Click-to-Play CTA and Exploration Guidance */}
@@ -437,368 +443,29 @@ export function GameExperience({
         </div>
       )}
 
-      {/* DESKTOP PLAY-INLINE HUD (Theme-aware with contrast >= 4.5:1) */}
-      {mode === 'play-inline' && (
-        <div
-          className="game-inline-hud"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 10,
-            pointerEvents: 'none',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            padding: '12px 16px',
-            boxSizing: 'border-box',
-          }}
-        >
-          {/* Top Bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              pointerEvents: 'auto',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                fontSize: '11px',
-                fontWeight: 600,
-                letterSpacing: '0.1em',
-                color: isLight ? '#101414' : '#F2F1EA',
-                background: isLight ? 'rgba(242, 241, 234, 0.94)' : 'rgba(16, 20, 20, 0.85)',
-                padding: '4px 10px',
-                borderRadius: '4px',
-                border: isLight ? '1px solid rgba(16, 20, 20, 0.2)' : '1px solid rgba(242, 241, 234, 0.12)',
-                backdropFilter: 'blur(6px)',
-              }}
-            >
-              <span
-                style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-accent, #D6FF64)',
-                  boxShadow: '0 0 6px var(--color-accent, #D6FF64)',
-                }}
-              />
-              <span>EXPLORATION / {String(currentCheckpoint?.index ?? 1).padStart(2, '0')}</span>
-            </div>
+      {isPlayActive && <>
+        <header className="station-hud-bar game-overlay-header">
+          <button type="button" className="station-exit" ref={exitButtonRef}
+            aria-label="Exit play mode" data-testid={isOverlay ? 'overlay-exit-btn' : 'inline-exit-btn'}
+            onClick={handleExitPlay}>×</button>
+          <span className="station-status">{currentCheckpoint?.shortTitle} · {unlockedCheckpointsCount}/{checkpoints.length - 1}</span>
+          {viewControl}
+          {!isOverlay && <button type="button" aria-label="Expand to full screen" data-testid="inline-expand-btn"
+            onClick={() => gameStore.getState().actions.setMode('play-overlay')}>Expand</button>}
+          {showCheckpointAction && currentCheckpoint && <div className="station-checkpoint" role="region"
+            aria-label="Checkpoint reached" data-testid="checkpoint-action-banner">
+            <button type="button" data-testid="checkpoint-action-btn" onClick={() => handleCheckpointNavigation(currentCheckpoint)}>
+              View {currentCheckpoint.shortTitle} ↗
+            </button>
+          </div>}
+        </header>
+        <footer className="station-hud-footer">
+          {isOverlay && isTouchDevice ? <TouchControls /> : <span>
+            WASD to move · Space to jump or climb · Drag to look · Q / E to turn · R to reset
+          </span>}
+        </footer>
+      </>}
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span
-                style={{
-                  fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                  fontSize: '11px',
-                  color: isLight ? '#565F60' : '#8E9596',
-                }}
-              >
-                {String(unlockedCheckpointsCount).padStart(2, '0')} / 03
-              </span>
-
-              {/* Expand Button: Theme-aware contrast >= 4.5:1 in both light and dark themes */}
-              <button
-                type="button"
-                data-testid="inline-expand-btn"
-                aria-label="Expand to full screen"
-                onClick={() => gameStore.getState().actions.setMode('play-overlay')}
-                style={{
-                  minWidth: '44px',
-                  minHeight: '44px',
-                  padding: '4px 10px',
-                  background: isLight ? 'rgba(242, 241, 234, 0.95)' : 'rgba(23, 29, 30, 0.85)',
-                  border: isLight ? '1px solid rgba(16, 20, 20, 0.25)' : '1px solid rgba(242, 241, 234, 0.2)',
-                  borderRadius: '4px',
-                  fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: isLight ? '#101414' : '#F2F1EA',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                EXPAND ↗
-              </button>
-              <button
-                type="button"
-                data-testid="inline-exit-btn"
-                aria-label="Exit play mode"
-                onClick={handleExitPlay}
-                style={{
-                  minWidth: '44px',
-                  minHeight: '44px',
-                  padding: '4px 12px',
-                  background: isLight ? 'rgba(242, 241, 234, 0.95)' : 'rgba(23, 29, 30, 0.85)',
-                  border: isLight ? '1px solid rgba(16, 20, 20, 0.25)' : '1px solid rgba(242, 241, 234, 0.2)',
-                  borderRadius: '4px',
-                  fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: isLight ? '#101414' : '#F2F1EA',
-                  cursor: 'pointer',
-                }}
-              >
-                ESC / EXIT
-              </button>
-            </div>
-          </div>
-
-          {/* Center Checkpoint Action Banner */}
-          {showCheckpointAction && currentCheckpoint && (
-            <div
-              role="region"
-              aria-label="Checkpoint reached"
-              data-testid="checkpoint-action-banner"
-              className="checkpoint-acknowledge-active"
-              style={{
-                alignSelf: 'center',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                background: isLight ? 'rgba(242, 241, 234, 0.96)' : 'rgba(23, 29, 30, 0.92)',
-                border: isLight
-                  ? '1px solid rgba(16, 20, 20, 0.35)'
-                  : '1px solid var(--color-border-accent, rgba(214, 255, 100, 0.45))',
-                borderRadius: '6px',
-                padding: '8px 16px',
-                backdropFilter: 'blur(10px)',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
-                pointerEvents: 'auto',
-              }}
-            >
-              <div
-                style={{
-                  fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                  fontSize: '11px',
-                  color: isLight ? '#101414' : 'var(--color-accent, #D6FF64)',
-                  fontWeight: 600,
-                  letterSpacing: '0.06em',
-                }}
-              >
-                CHECKPOINT {currentCheckpoint.label}:
-              </div>
-              <button
-                type="button"
-                data-testid="checkpoint-action-btn"
-                onClick={() => handleCheckpointNavigation(currentCheckpoint)}
-                style={{
-                  fontFamily: 'var(--font-display, sans-serif)',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  letterSpacing: '0.06em',
-                  color: '#101414',
-                  backgroundColor: 'var(--color-accent, #D6FF64)',
-                  padding: '6px 12px',
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                VIEW {currentCheckpoint.shortTitle} ↗
-              </button>
-            </div>
-          )}
-
-          {/* Bottom Hint */}
-          <div
-            style={{
-              fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-              fontSize: '10.5px',
-              color: isLight ? '#565F60' : 'var(--color-text-dim, #565F60)',
-              textAlign: 'center',
-              letterSpacing: '0.1em',
-            }}
-          >
-            WASD / ARROWS TO RUN · SPACE TO JUMP · R TO RESET
-          </div>
-        </div>
-      )}
-
-      {/* FULLSCREEN PLAY-OVERLAY HUD (Mobile or expanded play) */}
-      {isOverlay && (
-        <>
-          {/* Top Status Bar */}
-          <header
-            className="game-overlay-header"
-            style={{
-              position: 'relative',
-              zIndex: 10,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              minHeight: '44px',
-              padding: '4px 8px',
-              pointerEvents: 'none',
-            }}
-          >
-            {/* Left: Checkpoint / Exploration Label */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                fontSize: '11px',
-                fontWeight: 600,
-                letterSpacing: '0.12em',
-                color: isLight ? '#101414' : 'var(--color-text, #F2F1EA)',
-                background: isLight ? 'rgba(242, 241, 234, 0.92)' : 'rgba(16, 20, 20, 0.75)',
-                padding: '5px 10px',
-                border: isLight ? '1px solid rgba(16, 20, 20, 0.15)' : '1px solid rgba(242, 241, 234, 0.1)',
-                borderRadius: '4px',
-                backdropFilter: 'blur(8px)',
-              }}
-            >
-              <span
-                style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-accent, #D6FF64)',
-                  boxShadow: '0 0 6px var(--color-accent, #D6FF64)',
-                }}
-              />
-              <span>Checkpoints {unlockedCheckpointsCount} / {checkpoints.length - 1}</span>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                pointerEvents: 'auto',
-              }}
-            >
-              <button
-                ref={exitButtonRef}
-                type="button"
-                aria-label="Exit play mode"
-                data-testid="overlay-exit-btn"
-                onClick={handleExitPlay}
-                style={{
-                  width: '44px',
-                  height: '44px',
-                  minWidth: '44px',
-                  minHeight: '44px',
-                  background: isLight ? 'rgba(242, 241, 234, 0.95)' : 'rgba(23, 29, 30, 0.85)',
-                  border: isLight ? '1px solid rgba(16, 20, 20, 0.25)' : '1px solid rgba(242, 241, 234, 0.2)',
-                  borderRadius: '50%',
-                  color: isLight ? '#101414' : 'var(--color-text, #F2F1EA)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  transition: 'background var(--transition-fast)',
-                }}
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-          </header>
-
-          {/* Checkpoint Route Navigation Prompt */}
-          {showCheckpointAction && currentCheckpoint && (
-            <div
-              role="region"
-              aria-label="Checkpoint reached"
-              data-testid="checkpoint-action-banner"
-              className="checkpoint-acknowledge-active"
-              style={{
-                position: 'absolute',
-                top: 'calc(max(16px, env(safe-area-inset-top)) + 52px)',
-                insetInline: 16,
-                width: 'fit-content',
-                maxWidth: 'calc(100% - 32px)',
-                marginInline: 'auto',
-                zIndex: 10,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                background: isLight ? 'rgba(242, 241, 234, 0.96)' : 'rgba(23, 29, 30, 0.92)',
-                border: isLight
-                  ? '1px solid rgba(16, 20, 20, 0.35)'
-                  : '1px solid var(--color-border-accent, rgba(214, 255, 100, 0.35))',
-                borderRadius: '6px',
-                padding: '8px 16px',
-                backdropFilter: 'blur(10px)',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
-                pointerEvents: 'auto',
-              }}
-            >
-              <div
-                style={{
-                  fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                  fontSize: '11px',
-                  color: isLight ? '#101414' : 'var(--color-accent, #D6FF64)',
-                  fontWeight: 600,
-                  letterSpacing: '0.06em',
-                }}
-              >
-                CHECKPOINT {currentCheckpoint.label}:
-              </div>
-              <button
-                type="button"
-                data-testid="checkpoint-action-btn"
-                onClick={() => handleCheckpointNavigation(currentCheckpoint)}
-                style={{
-                  fontFamily: 'var(--font-display, sans-serif)',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  letterSpacing: '0.06em',
-                  color: '#101414',
-                  backgroundColor: 'var(--color-accent, #D6FF64)',
-                  padding: '6px 12px',
-                  borderRadius: '4px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                VIEW {currentCheckpoint.shortTitle} ↗
-              </button>
-            </div>
-          )}
-
-          {/* Bottom Touch Controls */}
-          <footer
-            style={{
-              position: 'relative',
-              zIndex: 10,
-              width: '100%',
-              pointerEvents: 'none',
-            }}
-          >
-            <TouchControls />
-          </footer>
-        </>
-      )}
     </div>
   );
 }

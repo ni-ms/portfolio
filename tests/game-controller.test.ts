@@ -473,12 +473,14 @@ describe('Game Controller & Physics Unit Tests', () => {
       });
     });
 
-    it('all checkpoints map to valid portfolio routes per CONTRACTS revision 1', () => {
+    it('portfolio checkpoints navigate and outer station checkpoints save progress in game', () => {
       const expectedRoutes: Record<string, string> = {
         'cp-start': '/',
         'cp-work': '/projects',
         'cp-explorations': '/about',
         'cp-resume': '/resume',
+        'cp-garden': '',
+        'cp-observatory': '',
       };
 
       CHECKPOINTS.forEach((cp) => {

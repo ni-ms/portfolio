@@ -2,7 +2,7 @@ import type React from 'react';
 
 export type GameMode = 'preview' | 'play-inline' | 'play-overlay';
 
-export type CheckpointId = 'cp-start' | 'cp-work' | 'cp-explorations' | 'cp-resume';
+export type CheckpointId = 'cp-start' | 'cp-work' | 'cp-explorations' | 'cp-resume' | 'cp-garden' | 'cp-observatory';
 
 export interface Checkpoint {
   id: CheckpointId;

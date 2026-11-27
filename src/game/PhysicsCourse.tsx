@@ -1,7 +1,8 @@
+import { OUTER_DECKS, OUTER_WALLS, NURSERY_BEDS } from './outerCourse';
 import React from 'react';
 import { RigidBody, CuboidCollider } from '@react-three/rapier';
 import { gameStore } from './gameStore';
-import { COURSE_BOUNDS, stairFooting, stairRails } from './courseConfig';
+import { AIRLOCK_FRAME, PAD_COLUMNS, COURSE_BOUNDS, stairFooting, stairRails } from './courseConfig';
 
 export interface PhysicsCourseProps {
   children?: React.ReactNode;
@@ -190,7 +191,7 @@ export function PhysicsCourse({
           </RigidBody>
         );
       })}
-      {bounds.serviceFoundations.map(({ id, position, size }) => (
+      {[...bounds.serviceFoundations, ...PAD_COLUMNS].map(({ id, position, size }) => (
         <RigidBody key={id} type="fixed" position={position} userData={{ type: 'ground' }}>
           <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} />
         </RigidBody>
@@ -222,7 +223,7 @@ export function PhysicsCourse({
       })}
 
       {/* 7. CANONICAL ARCHITECTURAL OBSTACLES (Mast pedestal, hatch) */}
-      {bounds.architecturalObstacles.map((obs) => (
+      {[...bounds.architecturalObstacles, ...AIRLOCK_FRAME].map((obs) => (
         <RigidBody
           key={obs.id}
           type="fixed"
@@ -231,6 +232,18 @@ export function PhysicsCourse({
           userData={{ type: 'obstacle', name: obs.name }}
         >
           <CuboidCollider args={[obs.size[0] / 2, obs.size[1] / 2, obs.size[2] / 2]} />
+        </RigidBody>
+      ))}
+
+      {OUTER_DECKS.map(deck => (
+        <RigidBody key={deck.id} type="fixed" position={deck.position} friction={0.8}
+          userData={{ type: 'platform', name: deck.id, checkpointId: deck.checkpointId }}>
+          <CuboidCollider args={[deck.size[0]/2, deck.size[1]/2, deck.size[2]/2]} />
+        </RigidBody>
+      ))}
+      {[...OUTER_WALLS, ...NURSERY_BEDS].map(({position, size}) => (
+        <RigidBody key={position.join('/')} type="fixed" position={position} userData={{type: 'barrier'}}>
+          <CuboidCollider args={[size[0]/2, size[1]/2, size[2]/2]} />
         </RigidBody>
       ))}
 

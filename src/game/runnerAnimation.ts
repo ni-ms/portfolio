@@ -13,6 +13,7 @@ const routeBadgeGeometry = new BoxGeometry(0.23, 0.10, 0.035);
 
 interface RunnerMotion {
   jumped: boolean;
+  climbing?: boolean;
   nearGround: boolean;
   stairContact: boolean;
   grounded: boolean;
@@ -20,7 +21,7 @@ interface RunnerMotion {
   horizontalSpeed: number;
 }
 
-type RunnerPose = 'Idle' | 'Run' | 'Takeoff' | 'Airborne' | 'Land';
+type RunnerPose = 'Idle' | 'Run' | 'Takeoff' | 'Airborne' | 'Land' | 'Mantle';
 
 export function useRunnerAnimation() {
   const { scene, animations } = useGLTF(sitePath(RUNNER_ASSET), false, false);
@@ -40,7 +41,7 @@ export function useRunnerAnimation() {
     const actions = new Map(animations.map((clip) => [clip.name, mixer.clipAction(clip)]));
     const takeoff = actions.get('Takeoff')!;
     const land = actions.get('Land')!;
-    for (const action of [takeoff, land]) {
+    for (const action of [takeoff, land, actions.get('Mantle')!]) {
       action.setLoop(LoopOnce, 1);
       action.clampWhenFinished = true;
     }
@@ -52,6 +53,7 @@ export function useRunnerAnimation() {
       if (active && pose === next) return;
       active?.fadeOut(fade);
       pose = next;
+      model.userData.pose = next;
       active = actions.get(next)!;
       active.reset().setEffectiveWeight(1).play();
       if (fade > 0) active.fadeIn(fade);
@@ -76,7 +78,9 @@ export function useRunnerAnimation() {
         const inAir = pose === 'Takeoff' || pose === 'Airborne';
         const nearSurface = motion.nearGround || motion.stairContact;
         const locomotion = motion.horizontalSpeed > (pose === 'Run' ? 0.32 : 0.55) ? 'Run' : 'Idle';
-        if (motion.jumped) {
+        if (motion.climbing) {
+          setPose('Mantle', 0.06);
+        } else if (motion.jumped) {
           setPose('Takeoff', 0.035);
           // Skip the clip's anticipatory crouch. The body has already taken off.
           takeoff.time = 0.07;
@@ -97,7 +101,7 @@ export function useRunnerAnimation() {
         }
         feet.restore();
         mixer.update(delta);
-        if (nearSurface && pose !== 'Takeoff' && pose !== 'Airborne') {
+        if (nearSurface && pose !== 'Mantle' && pose !== 'Takeoff' && pose !== 'Airborne') {
           feet.place(delta, motion.horizontalSpeed < 0.95 && pose !== 'Run');
         } else {
           feet.clear();

@@ -103,7 +103,7 @@ async function recordFullCourse(page, mobile) {
     async onStage(stage) { await caption(page, stage.label); },
     async onLanding(stage) { if (stage.checkpoint) await pause(page, 320); },
   });
-  await caption(page, 'Course complete · all three checkpoints');
+  await caption(page, 'Course complete · observatory checkpoint');
   await pause(page, 900);
 }
 
@@ -129,7 +129,34 @@ async function record(file, viewport, run) {
   }
 }
 
+async function recordStationCamera(page) {
+  await openGame(page);
+  await page.getByTestId('inline-expand-btn').click();
+  await pause(page);
+  await page.getByTestId('camera-toggle').click();
+  await caption(page, 'First person · drag to look around');
+  const canvas = await page.locator('.scene-canvas-container canvas').boundingBox();
+  const x = canvas.x + canvas.width * .5, y = canvas.y + canvas.height * .47;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+140,y+14,{steps:34});
+  await pause(page,650);
+  await page.mouse.move(x+26,y-12,{steps:34});
+  await page.mouse.up();
+  await page.keyboard.down('KeyW');
+  await pause(page,210);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.press('KeyV');
+  await caption(page, 'Third person · the same run continues');
+  await pause(page,900);
+}
+
 const tickets = [
+  ['station-route-cleanup', desktop, (page) => recordFullCourse(page, false)],
+  ['station-rendering', desktop, (page) => recordStationCamera(page)],
+  ['station-expansion-route', desktop, (page) => recordFullCourse(page, false)],
+  ['station-expansion-camera', desktop, (page) => recordStationCamera(page)],
+  ['orbital-station', desktop, (page) => recordFullCourse(page, false)],
   ['parkour-dusk', desktop, (page) => recordFullCourse(page, false)],
   ['parkour-city-polish', desktop, (page) => recordFullCourse(page, false)],
   ['parkour-full-course-keyboard', desktop, (page) => recordFullCourse(page, false)],

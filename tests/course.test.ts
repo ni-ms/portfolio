@@ -4,12 +4,14 @@ import { materials, applyGameTheme } from '../src/game/materials';
 import { getQualityPreset, DESKTOP_QUALITY, MOBILE_QUALITY, DETERMINISTIC_REVIEW_QUALITY } from '../src/game/quality';
 
 describe('3D Course Configuration & Landmarks', () => {
-  it('defines the 4 required checkpoints in order', () => {
-    expect(CHECKPOINTS).toHaveLength(4);
+  it('defines the 6 station checkpoints in order', () => {
+    expect(CHECKPOINTS).toHaveLength(6);
     expect(CHECKPOINTS[0].id).toBe('cp-start');
     expect(CHECKPOINTS[1].id).toBe('cp-work');
     expect(CHECKPOINTS[2].id).toBe('cp-explorations');
     expect(CHECKPOINTS[3].id).toBe('cp-resume');
+
+    expect(CHECKPOINTS.slice(4).map(cp => cp.id)).toEqual(['cp-garden', 'cp-observatory']);
 
     CHECKPOINTS.forEach((cp, idx) => {
       expect(cp.index).toBe(idx);
@@ -243,10 +245,12 @@ describe('Ramp Configurations & Uphill Direction', () => {
     }
   });
 
-  it('keeps each uphill deck within one jump and aligns the flight approaches', () => {
+  it('keeps each uphill deck within one jump and leaves room for the turn on the eastern crossing', () => {
     const [westFirst, westSecond, , , eastFirst, eastSecond] = COURSE_BOUNDS.steppingPlatforms;
     expect(westFirst.position[0]).toBe(westSecond.position[0]);
-    expect(eastFirst.position[2]).toBe(eastSecond.position[2]);
+    const eastOffset = eastSecond.position[2] - eastFirst.position[2];
+    expect(eastOffset).toBeGreaterThan(eastFirst.size[2] / 2);
+    expect(Math.hypot(eastSecond.position[0] - eastFirst.position[0], eastOffset)).toBeLessThan(1.8);
     for (const elevations of [
       [1.2, westFirst.surfaceY, westSecond.surfaceY, 3.8],
       [2.6, eastFirst.surfaceY, eastSecond.surfaceY, 4.2],

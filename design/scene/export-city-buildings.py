@@ -1,9 +1,11 @@
 """Pack exterior architecture and shared PBR atlases from the Downtown City MegaKit."""
 
 import json
+import os
 from pathlib import Path
 from runpy import run_path
-from subprocess import run
+from shutil import which
+from subprocess import PIPE, run  # nosec B404 - only run the fixed local asset tools below.
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -12,6 +14,20 @@ helpers = run_path(str(Path(__file__).with_name('export-parkour-assets.py')))
 ASSETS, OUTPUT = helpers['ASSETS'], helpers['OUTPUT']
 ENTRY = 'Exports/glTF (Godot)'
 BUILDINGS = ('Building_Small_1', 'Building_Medium_2_001', 'Building_Large_2')
+COMPRESSOR = Path(__file__).resolve().with_name('compress-city-kit.mjs')
+
+
+def run_asset_tool(name, arguments, input_bytes=None):
+    # Exclude the checkout, current directory and user-controlled PATH entries.
+    if name not in ('ffmpeg', 'node'):
+        raise ValueError(f'Unknown asset tool: {name}')
+    search_path = os.pathsep.join(('/opt/homebrew/bin', '/usr/local/bin', os.defpath))
+    executable = which(name, path=search_path)
+    if executable is None:
+        raise FileNotFoundError(f'Install {name} in one of {search_path}')
+    # All options are authored below; archive data is supplied only on stdin.
+    return run([executable, *arguments], input=input_bytes, stdout=PIPE, check=True,  # nosec B603
+               shell=False).stdout
 
 
 def add_atlas(target, archive, filename, base_color):
@@ -19,9 +35,9 @@ def add_atlas(target, archive, filename, base_color):
     filters = 'scale=512:512:flags=lanczos'
     if base_color:
         filters += ',eq=saturation=0.34'
-    jpg = run(['ffmpeg', '-v', 'error', '-f', 'image2pipe', '-i', 'pipe:0', '-vf', filters,
-               '-frames:v', '1', '-f', 'mjpeg', '-pix_fmt', 'yuvj444p', '-q:v', '4', 'pipe:1'],
-              input=archive.read(f'{ENTRY}/{filename}'), capture_output=True, check=True).stdout
+    jpg = run_asset_tool('ffmpeg', ['-v', 'error', '-f', 'image2pipe', '-i', 'pipe:0', '-vf', filters,
+                                    '-frames:v', '1', '-f', 'mjpeg', '-pix_fmt', 'yuvj444p', '-q:v', '4', 'pipe:1'],
+                         archive.read(f'{ENTRY}/{filename}'))
     out = target.document
     target.binary.extend(b'\0' * (-len(target.binary) % 4))
     view = len(out['bufferViews'])
@@ -89,8 +105,7 @@ def export():
     with TemporaryDirectory() as temp:
         raw = Path(temp) / 'city-raw.glb'
         helpers['write_glb'](raw, out, target.binary)
-        run(['node', str(Path(__file__).with_name('compress-city-kit.mjs')), str(raw),
-             str(OUTPUT / 'city-kit.glb')], check=True)
+        run_asset_tool('node', [str(COMPRESSOR), str(raw), str(OUTPUT / 'city-kit.glb')])
 
 
 if __name__ == '__main__':

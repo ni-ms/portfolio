@@ -77,6 +77,26 @@ def material(name, color, roughness, metalness=0):
     }}
 
 
+def add_clips(animations, node_indices, source, copy_accessor, names):
+    for clip in source['animations']:
+        if clip['name'] not in names:
+            continue
+        animation = {'name': names[clip['name']], 'channels': [], 'samplers': []}
+        for channel in clip['channels']:
+            node = source['nodes'][channel['target']['node']]
+            path = channel['target']['path']
+            # Rapier handles displacement, including the climb's lift and pull.
+            if path == 'scale' or (path == 'translation' and node['name'] != 'pelvis'):
+                continue
+            sampler = clip['samplers'][channel['sampler']].copy()
+            sampler['input'] = copy_accessor(sampler['input'])
+            sampler['output'] = copy_accessor(sampler['output'])
+            animation['channels'].append({'target': {'path': path, 'node': node_indices[node['name']]},
+                                          'sampler': len(animation['samplers'])})
+            animation['samplers'].append(sampler)
+        animations.append(animation)
+
+
 def export_runner():
     with ZipFile(ASSETS / 'Universal Animation Library[Standard].zip') as archive:
         entry = next(name for name in archive.namelist() if name.endswith('/UAL1_Standard.glb'))
@@ -98,26 +118,23 @@ def export_runner():
     for skin in out['skins']:
         skin['inverseBindMatrices'] = transfer(skin['inverseBindMatrices'])
 
-    names = {'Idle_Loop': 'Idle', 'Sprint_Loop': 'Run', 'Jump_Start': 'Takeoff',
-             'Jump_Loop': 'Airborne', 'Jump_Land': 'Land'}
     out['animations'] = []
-    for clip in document['animations']:
-        if clip['name'] not in names:
-            continue
-        animation = {'name': names[clip['name']], 'channels': [], 'samplers': []}
-        for channel in clip['channels']:
-            node = document['nodes'][channel['target']['node']]
-            path = channel['target']['path']
-            # These clips are in place. Keep the root at the physics body's origin.
-            if path == 'scale' or (path == 'translation' and node['name'] != 'pelvis'):
-                continue
-            sampler = clip['samplers'][channel['sampler']].copy()
-            sampler['input'] = transfer(sampler['input'])
-            sampler['output'] = transfer(sampler['output'])
-            animation['channels'].append({'target': channel['target'], 'sampler': len(animation['samplers'])})
-            animation['samplers'].append(sampler)
-        out['animations'].append(animation)
-    target.save('runner.glb', document['scenes'][document['scene']]['nodes'])
+    node_indices = {node['name']: i for i, node in enumerate(out['nodes'])}
+
+    add_clips(out['animations'], node_indices, document, transfer, {'Idle_Loop': 'Idle', 'Sprint_Loop': 'Run', 'Jump_Start': 'Takeoff',
+                                   'Jump_Loop': 'Airborne', 'Jump_Land': 'Land'})
+    with ZipFile(ASSETS / 'Universal Animation Library 2[Standard].zip') as archive:
+        entry = next(name for name in archive.namelist() if name.endswith('/UAL2_Standard.glb'))
+        second, second_binary = read_glb(archive.read(entry))
+    add_clips(out['animations'], node_indices, second, transfer_accessors(second, second_binary, target), {'ClimbUp_1m': 'Mantle'})
+    roots = list(document['scenes'][document['scene']]['nodes'])
+    # The source armature is an identity container. Make its skinned mesh a
+    # scene root so glTF clients agree about which transforms affect the skin.
+    armature = out['nodes'][node_indices['Armature']]
+    mannequin = node_indices['Mannequin']
+    armature['children'].remove(mannequin)
+    roots.append(mannequin)
+    target.save('runner.glb', roots)
 
 
 def export_rooftop():

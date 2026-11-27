@@ -1,19 +1,22 @@
 import React, { useRef, useMemo, useEffect } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   RigidBody,
   RapierRigidBody,
   CapsuleCollider,
   useRapier,
+  useBeforePhysicsStep,
 } from '@react-three/rapier';
 import * as THREE from 'three';
 import { gameStore } from './gameStore';
 import { normalizeMovementInput, JumpController } from './controllerUtils';
-import { updateLivePlayerTransform } from './playerTransform';
+import { livePlayerTransform, updateLivePlayerTransform } from './playerTransform';
+import { findClimbLedge, mantleTarget, MANTLE_DURATION, type Mantle } from './climbLedges';
 import { CHECKPOINTS, RAMP_DEFINITIONS } from './courseConfig';
 import { RUNNER_SCALE, useRunnerAnimation } from './runnerAnimation';
 
 export interface PlayerControllerProps {
+  firstPerson?: boolean;
   initialPosition?: [number, number, number];
   moveSpeed?: number;
   jumpVelocity?: number;
@@ -22,6 +25,7 @@ export interface PlayerControllerProps {
 
 export function PlayerController({
   initialPosition,
+  firstPerson = false,
   moveSpeed = 5.2,
   jumpVelocity = 6.55,
   playerRef,
@@ -29,6 +33,12 @@ export function PlayerController({
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const visualGroupRef = useRef<THREE.Group>(null);
   const currentRotationY = useRef(Math.PI);
+  const mantle = useRef<Mantle | null>(null);
+  const camera = useThree(state => state.camera);
+  const simulationTime = useRef(0);
+  const facing = useRef(Math.PI);
+  const motion = useRef({ jumped:false, climbing:false, grounded:true, nearGround:true, stairContact:false,
+    horizontalSpeed:0, verticalSpeed:0 });
   const wasOnStairs = useRef(false);
   const { runner, reducedMotion } = useRunnerAnimation();
   const directions = useMemo(() => ({
@@ -73,7 +83,7 @@ export function PlayerController({
     }
   }, [initialSpawn]);
 
-  useFrame((state, delta) => {
+  useBeforePhysicsStep((world) => {
     const rb = rigidBodyRef.current;
     if (!rb) return;
 
@@ -86,8 +96,9 @@ export function PlayerController({
     // When in preview mode, pause controller update to preserve simulation state without drift
     if (!isPlayActive) return;
 
-    const safeDelta = Math.min(delta, 0.05);
-    const now = performance.now();
+    const safeDelta = world.timestep;
+    simulationTime.current += safeDelta * 1000;
+    const now = simulationTime.current;
 
     // 1. Check for manual or kill-plane respawn request
     if (store.isRespawning) {
@@ -101,8 +112,11 @@ export function PlayerController({
       rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
 
       jumpController.reset();
+      mantle.current = null;
       wasOnStairs.current = false;
       runner.reset();
+      facing.current = Math.PI;
+      Object.assign(motion.current, {jumped:false, climbing:false, grounded:true, nearGround:true, stairContact:false, horizontalSpeed:0, verticalSpeed:0});
       currentRotationY.current = Math.PI;
       if (visualGroupRef.current) visualGroupRef.current.rotation.y = Math.PI;
       updateLivePlayerTransform(sx, sy, sz, 0, 0, 0, currentRotationY.current, true);
@@ -184,15 +198,9 @@ export function PlayerController({
       }
     }
 
-    const jumped = jumpController.canJump(now, isGrounded);
-    if (jumped) {
-      jumpController.executeJump(now);
-      newVy = jumpVelocity;
-    }
-
     // 6. Camera-relative horizontal movement
     const { forward: camDir, right: camRight, move: moveDir, up } = directions;
-    state.camera.getWorldDirection(camDir);
+    camera.getWorldDirection(camDir);
     camDir.y = 0;
     camDir.normalize();
 
@@ -207,6 +215,41 @@ export function PlayerController({
 
     if (moveDir.lengthSq() > 0.001) {
       moveDir.normalize();
+    }
+
+    const wantsJump = jumpController.canJump(now, isGrounded);
+    if (!mantle.current && wantsJump && groundDistance <= 0.42) {
+      const ledge = findClimbLedge(pos, moveDir.x);
+      if (ledge) {
+        jumpController.executeJump(now);
+        mantle.current = {elapsed: 0, start: {...pos}, face: ledge.face, top: ledge.top};
+      }
+    }
+    if (mantle.current) {
+      const climb = mantle.current;
+      climb.elapsed += safeDelta;
+      const target = mantleTarget(climb, climb.elapsed);
+      // Drive the dynamic body rather than teleporting its collider. Rapier
+      // remains responsible for contacts throughout the lift and pull-over.
+      const dt = Math.max(safeDelta, 1 / 120);
+      const velocity = {
+        x: THREE.MathUtils.clamp((target.x - pos.x) / dt, -3.8, 3.8),
+        y: THREE.MathUtils.clamp((target.y - pos.y) / dt + 0.15, -3.8, 3.8),
+        z: THREE.MathUtils.clamp((target.z - pos.z) / dt, -2, 2),
+      };
+      rb.setLinvel(velocity, true);
+      facing.current = Math.PI / 2;
+      Object.assign(motion.current,{climbing:true, jumped:false, grounded:false, nearGround:false,
+        stairContact:false, verticalSpeed:velocity.y, horizontalSpeed:Math.hypot(velocity.x, velocity.z)});
+      livePlayerTransform.linvel.set(velocity.x, velocity.y, velocity.z);
+      if (climb.elapsed >= MANTLE_DURATION) mantle.current = null;
+      return;
+    }
+
+    const jumped = wantsJump;
+    if (jumped) {
+      jumpController.executeJump(now);
+      newVy = jumpVelocity;
     }
 
     // Responsive acceleration with smooth stairs/ground damping
@@ -234,42 +277,31 @@ export function PlayerController({
 
     rb.setLinvel({ x: newVx, y: newVy, z: newVz }, true);
 
-    // 7. Visual character orientation
-    if (visualGroupRef.current && norm.isMoving && moveDir.lengthSq() > 0.01) {
-      const targetAngle = Math.atan2(moveDir.x, moveDir.z);
-      const currentAngle = currentRotationY.current;
-      const difference = THREE.MathUtils.euclideanModulo(targetAngle - currentAngle + Math.PI, 2 * Math.PI) - Math.PI;
-      currentRotationY.current = THREE.MathUtils.damp(currentAngle, currentAngle + difference, 18, safeDelta);
-      visualGroupRef.current.rotation.y = currentRotationY.current;
-    }
-
-    runner.update(safeDelta, {
-      jumped,
-      grounded: isGrounded,
-      // The controller ray begins 0.35 m above the feet. The longer movement
-      // tolerance lets jumps buffer early, while the pose waits for contact.
-      nearGround: groundDistance <= 0.4,
-      stairContact: onStairs,
-      verticalSpeed: newVy,
-      horizontalSpeed: Math.hypot(currentLinvel.x, currentLinvel.z),
-    }, reducedMotion);
-
-    // 8. Update live player transform for CameraRig and diagnostics
-    updateLivePlayerTransform(
-      pos.x,
-      pos.y,
-      pos.z,
-      newVx,
-      newVy,
-      newVz,
-      currentRotationY.current,
-      isGrounded
-    );
-
-    if (playerRef?.current) {
-      playerRef.current.position.set(pos.x, pos.y, pos.z);
-    }
+    if (norm.isMoving) facing.current = Math.atan2(moveDir.x, moveDir.z);
+    // A render frame may contain multiple physics steps. Keep a takeoff edge
+    // until the animation mixer has observed it.
+    Object.assign(motion.current, {jumped:motion.current.jumped || jumped, climbing:false, grounded:isGrounded,
+      nearGround:groundDistance <= 0.4, stairContact:onStairs, verticalSpeed:newVy,
+      horizontalSpeed:Math.hypot(currentLinvel.x,currentLinvel.z)});
+    livePlayerTransform.linvel.set(newVx,newVy,newVz);
   });
+
+  // Rapier updates and interpolates its scene nodes at priority -2. Read the
+  // exact position used to draw the runner before the camera follows it at 0.
+  useFrame((_,delta) => {
+    const visual = visualGroupRef.current;
+    if (!visual || gameStore.getState().mode === 'preview') return;
+    const elapsed = Math.min(delta, 0.05);
+    const difference = THREE.MathUtils.euclideanModulo(facing.current-currentRotationY.current+Math.PI, 2*Math.PI)-Math.PI;
+    currentRotationY.current += difference * (1 - Math.exp(-18 * elapsed));
+    visual.rotation.y = currentRotationY.current;
+    visual.getWorldPosition(livePlayerTransform.position);
+    livePlayerTransform.rotationY = currentRotationY.current;
+    livePlayerTransform.isGrounded = motion.current.grounded;
+    playerRef?.current?.position.copy(livePlayerTransform.position);
+    runner.update(elapsed,motion.current,reducedMotion);
+    motion.current.jumped = false;
+  }, -1);
 
   return (
     <RigidBody
@@ -291,7 +323,7 @@ export function PlayerController({
       */}
       <CapsuleCollider args={[0.2, 0.2]} position={[0, 0.4, 0]} />
 
-      <group ref={visualGroupRef} rotation-y={Math.PI}>
+      <group visible={!firstPerson} ref={visualGroupRef} rotation-y={Math.PI}>
         <primitive object={runner.model} scale={RUNNER_SCALE} />
       </group>
     </RigidBody>

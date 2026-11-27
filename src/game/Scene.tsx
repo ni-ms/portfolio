@@ -1,7 +1,11 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas } from '@react-three/fiber';
-import { CityAtmosphere } from './CityAtmosphere';
+import { Physics } from '@react-three/rapier';
+import { livePlayerTransform } from './playerTransform';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { OuterStation } from './OuterStation';
+import { StationGuidance } from './StationGuidance';
+import { StationAtmosphere } from './StationAtmosphere';
 import { GameMode } from '../types/game';
 import { CourseGeometry } from './CourseGeometry';
 import { CameraRig } from './CameraRig';
@@ -11,6 +15,8 @@ import { CAMERA_PRESETS } from './courseConfig';
 
 export interface SceneProps {
   mode?: GameMode;
+  firstPerson?: boolean;
+  physicsPaused?: boolean;
   theme?: 'dark' | 'light';
   isMobile?: boolean;
   isDeterministicReview?: boolean;
@@ -39,6 +45,28 @@ const Lighting: React.FC<{
     return target;
   }, []);
 
+  const sunOffset = useMemo(() => new THREE.Vector3(-12, 10, -7), []);
+  const shadowAxes = useMemo(() => {
+    const normal = sunOffset.clone().normalize();
+    const right = new THREE.Vector3(0, 1, 0).cross(normal).normalize();
+    return {right, up: normal.cross(right)};
+  }, [sunOffset]);
+  const key = useRef<THREE.DirectionalLight>(null);
+  useFrame(() => {
+    const light = key.current;
+    if (!light) return;
+    const anchor = lightTarget.position.copy(livePlayerTransform.position);
+    // Move the shadow map in whole texels so stationary stair edges keep the
+    // same shadow samples while the runner crosses the tracking volume.
+    const {left, right, top, bottom} = light.shadow.camera;
+    const dx = (right - left) / shadowResolution;
+    const dy = (top - bottom) / shadowResolution;
+    const x = anchor.dot(shadowAxes.right);
+    const y = anchor.dot(shadowAxes.up);
+    anchor.addScaledVector(shadowAxes.right, Math.round(x / dx) * dx - x);
+    anchor.addScaledVector(shadowAxes.up, Math.round(y / dy) * dy - y);
+    light.position.copy(anchor).add(sunOffset);
+  });
   const isLight = theme === 'light';
 
   return (
@@ -47,10 +75,11 @@ const Lighting: React.FC<{
 
       {/* Directional Key Light: Strong directional energy preserving crisp concrete contact depth */}
       <directionalLight
-        position={[-14, 17, -11]}
+        ref={key}
+        position={[-12, 10, -7]}
         target={lightTarget}
-        intensity={isLight ? 2.00 : 1.8}
-        color={isLight ? '#ffe7d6' : '#ffd2ac'}
+        intensity={isLight ? 3.5 : 3.15}
+        color={isLight ? '#fffbec' : '#e8ece9'}
         castShadow={enableShadows}
         shadow-mapSize-width={shadowResolution}
         shadow-mapSize-height={shadowResolution}
@@ -67,36 +96,36 @@ const Lighting: React.FC<{
 
       {/* Neutral fill preserves the shadow detail in the dark theme. */}
       <ambientLight
-        color={isLight ? '#edeffd' : '#c7d4ff'}
-        intensity={isLight ? 0.34 : 0.22}
+        color={isLight ? '#edf1ea' : '#c3d2ca'}
+        intensity={isLight ? 0.10 : 0.06}
       />
 
       {/* Hemisphere Light: Atmospheric sky-to-ground graduation separating horizontal decks from vertical walls */}
       <hemisphereLight
-        color={isLight ? '#d5e3ff' : '#a8c4ef'}
-        groundColor={isLight ? '#c5afb0' : '#655768'}
-        intensity={isLight ? 0.60 : 0.53}
+        color={isLight ? '#dce6df' : '#bdcfc2'}
+        groundColor={isLight ? '#a5aaa5' : '#46504b'}
+        intensity={isLight ? 0.60 : 0.50}
       />
 
       {/* Opposite Rim Fill Light: Sharp silhouette delineation on reverse geometry */}
       <directionalLight
         position={[7, 7, 15]}
-        intensity={isLight ? 0.55 : 0.65}
-        color={isLight ? '#eeeaff' : '#bec9ff'}
+        intensity={isLight ? 0.23 : 0.18}
+        color={isLight ? '#ecf1e5' : '#c6d3d0'}
       />
 
-      {/* Warm architectural fixture lights (pergola roof & start stair landing) */}
+      {/* Practical lights at the airlock and launch stairs */}
       <pointLight
         position={[6.9, 5.2, 1.5]}
-        color="#FFE6B3"
+        color="#e3f6b7"
         intensity={isLight ? 0.8 : 1.2}
         distance={5.0}
         decay={2}
       />
       <pointLight
-        position={[-3.5, 1.5, 4.8]}
-        color="#FFE6B3"
-        intensity={isLight ? 0.5 : 0.8}
+        position={[-4.8, 2.8, 3.3]}
+        color="#e3f6b7"
+        intensity={isLight ? 0.5 : 2.7}
         distance={3.5}
         decay={2}
       />
@@ -106,6 +135,8 @@ const Lighting: React.FC<{
 
 export const Scene: React.FC<SceneProps> = ({
   mode = 'preview',
+  firstPerson = false,
+  physicsPaused = false,
   theme = 'dark',
   isMobile = false,
   isDeterministicReview: isDeterministicReviewProp = false,
@@ -219,7 +250,7 @@ export const Scene: React.FC<SceneProps> = ({
         camera={{
           fov: 29,
           near: 0.1,
-          far: 100,
+          far: 160,
           position: initialCam.position,
         }}
         style={{
@@ -229,7 +260,7 @@ export const Scene: React.FC<SceneProps> = ({
           display: 'block',
         }}
       >
-        <CityAtmosphere theme={theme} />
+        <StationAtmosphere theme={theme} isMobile={isMobile} isDeterministicReview={effectiveReview} />
 
         {/* Calibrated Lighting Rig */}
         <Lighting
@@ -240,21 +271,15 @@ export const Scene: React.FC<SceneProps> = ({
           enableShadows={quality.enableShadows}
         />
 
-        {/* 3D Course Architecture, Balustrades, Greenery & Skyline */}
+        {/* Station decks and collision-aligned fittings */}
         <CourseGeometry
           isMobile={isMobile}
           theme={theme}
           isDeterministicReview={effectiveReview}
         />
 
-        {/* Camera Rig (Handles presets, following, and damping) */}
-        <CameraRig
-          mode={mode}
-          isMobile={isMobile}
-          playerPosition={playerPosition}
-          recenterSignal={recenterSignal}
-          forceDeterministic={effectiveReview}
-        />
+        <OuterStation isDeterministicReview={effectiveReview} />
+        <StationGuidance deterministic={effectiveReview} />
 
         {/* Drei HTML Section Markers (portaled above the perimeter atmosphere layer) */}
         <SceneMarkers
@@ -263,7 +288,17 @@ export const Scene: React.FC<SceneProps> = ({
           visible={showMarkers && mode !== 'play-overlay'}
         />
 
-        {children}
+        <Physics updatePriority={-2} gravity={[0, -18, 0]} paused={physicsPaused}>
+          {children}
+          <CameraRig
+            mode={mode}
+            firstPerson={firstPerson}
+            isMobile={isMobile}
+            playerPosition={playerPosition}
+            recenterSignal={recenterSignal}
+            forceDeterministic={effectiveReview}
+          />
+        </Physics>
       </Canvas>
 
       {/* Soft perimeter atmosphere: feather gradients and peripheral blur strictly over 3D canvas */}

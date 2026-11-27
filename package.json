@@ -14,23 +14,25 @@
     "check:assets": "node scripts/check-game-assets.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.19.2",
     "@gsap/react": "^2.1.2",
-    "@react-three/drei": "^10.0.8",
-    "@react-three/fiber": "^9.1.2",
-    "@react-three/rapier": "^2.0.0",
     "gsap": "^3.12.7",
+    "playcanvas": "^2.24.3",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "three": "^0.174.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.1",
+    "@react-three/drei": "^10.0.8",
+    "@react-three/fiber": "^9.1.2",
+    "@react-three/rapier": "^2.0.0",
     "@types/node": "^22.13.9",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@types/three": "^0.174.0",
     "@vitejs/plugin-react": "^4.3.4",
     "gltf-validator": "2.0.0-dev.3.10",
+    "three": "^0.174.0",
     "typescript": "^5.8.2",
     "vite": "^6.2.0",
     "vitest": "^5.1.2"

@@ -41,7 +41,7 @@ test('Home requests the game only after Play, then releases it on exit', async (
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL(/#parkour-game$/);
     expect(gameRequests).toEqual(expect.arrayContaining([
-      '/rooftop/runner.glb', '/station/env-00.glb',
+      '/rooftop/runner.glb', '/station/playcanvas-station.glb',
     ]));
     await exit.click();
     await expect(page.locator('canvas')).toHaveCount(0);
@@ -110,4 +110,35 @@ test('the Parkour shortcut scrolls smoothly and honors reduced motion', async ({
   await shortcut.click();
   await expect(section).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Parkour Game', exact: true })).toBeInViewport();
+});
+
+test('cancelling a station download releases its context and allows a new game', async ({page}) => {
+  let finishDownload!: () => void;
+  const waitForDownload = new Promise<void>(resolve => { finishDownload = resolve; });
+  const station = '**/station/playcanvas-station.glb';
+  await page.route(station, async route => {
+    await waitForDownload;
+    await route.continue();
+  }, {times:1});
+  try {
+    await page.goto('/');
+    const play = page.getByRole('button', {name:'Play Parkour Game'});
+    const requested = page.waitForRequest(station);
+    await play.click();
+    await requested;
+    const context = await page.locator('canvas').evaluateHandle(canvas => (canvas as HTMLCanvasElement).getContext('webgl2')!);
+    await page.getByRole('button', {name:'Cancel'}).click();
+    await expect(play).toBeFocused();
+    await expect(page.locator('canvas')).toHaveCount(0);
+    await expect.poll(() => context.evaluate(gl => gl.isContextLost()), {timeout:20000}).toBe(true);
+    await context.dispose();
+    finishDownload();
+
+    await play.click();
+    await page.getByRole('button', {name:'Exit play mode'}).click({timeout:20000});
+    await expect(page.locator('canvas')).toHaveCount(0);
+    await expect(play).toBeFocused();
+  } finally {
+    finishDownload();
+  }
 });

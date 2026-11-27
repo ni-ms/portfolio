@@ -250,6 +250,11 @@
   min-height: 44px; padding: 0 9px; border: 1px solid #697567;
   border-radius: 4px; color: inherit; background: #27312b; font: inherit; cursor: pointer;
 }
+[data-theme="light"] .station-hud-bar,
+[data-theme="light"] .station-hud-footer { color: #101414; background: #e1e3dc; }
+[data-theme="light"] .station-hud-bar button { color: #101414; background: #f2f1ea; }
+[data-theme="light"] .station-checkpoint button { background: #d6ff64; }
+[data-theme="light"] .station-hud-footer .touch-controls-container > div:last-child { color: #485046 !important; }
 .station-hud-bar .station-exit { min-width: 44px; font-size: 20px; }
 .station-status { margin-inline-end: auto; }
 .station-checkpoint button { background: #d6ff64; color: #101414; }

@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { MathUtils } from 'three';
 
 // Pointer capture lets a drag continue outside the canvas while the touch pad
 // and jump button keep their own independent pointers.
-export function useCameraLook(canvas: HTMLCanvasElement, playing: boolean) {
+export function useCameraLook(canvas: HTMLCanvasElement | null, playing: boolean) {
   const look = useRef({ yaw: 0, pitch: 0, left: false, right: false });
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !canvas) return;
     const view = look.current;
     let finger: number | null = null;
     let x = 0, y = 0;
@@ -22,7 +21,7 @@ export function useCameraLook(canvas: HTMLCanvasElement, playing: boolean) {
     const move = (event: PointerEvent) => {
       if (event.pointerId !== finger) return;
       view.yaw -= (event.clientX - x) * 0.005;
-      view.pitch = MathUtils.clamp(view.pitch - (event.clientY - y) * 0.004, -0.85, 0.85);
+      view.pitch = Math.max(-0.85, Math.min(0.85, view.pitch - (event.clientY - y) * 0.004));
       x = event.clientX;
       y = event.clientY;
     };

@@ -1,51 +1,25 @@
 import { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { _roots } from '@react-three/fiber';
+import { gameForCanvas } from '../../../src/game/playcanvas/runtime';
 import PortfolioPages from '../../../src/pages/PortfolioPages';
 import GameStage from '../../../src/game/GameStage';
 import { gameStore } from '../../../src/game/gameStore';
 import { livePlayerTransform } from '../../../src/game/playerTransform';
 
-function getR3FRoot() {
-  const canvas = document.querySelector('canvas');
-  if (!canvas) return null;
-  return (_roots as any).get(canvas);
+function runtime() {
+  return gameForCanvas(document.querySelector('canvas'));
 }
 
 function getPhysicsWorld() {
-  let result: any = null;
-  const visit = (fiber: any) => {
-    if (!fiber || result) return;
-    const value = fiber.memoizedProps?.value;
-    if (value?.world && value?.rigidBodyStates) {
-      result = value;
-      return;
-    }
-    visit(fiber.child);
-    visit(fiber.sibling);
-  };
-  const root = getR3FRoot();
-  if (root?.fiber?.current) {
-    visit(root.fiber.current);
-  }
-  return result;
+  return runtime()?.physics;
 }
 
 function getPlayerBody() {
-  let found: any = null;
-  const phys = getPhysicsWorld();
-  if (phys?.world) {
-    phys.world.forEachRigidBody((rb: any) => {
-      if (rb.userData?.type === 'player') {
-        found = rb;
-      }
-    });
-  }
-  return found;
+  return getPhysicsWorld()?.body;
 }
 
 function getSnapshot() {
-  const r3f = getR3FRoot()?.store?.getState();
+  const game = runtime();
   const player = livePlayerTransform;
   const body = getPlayerBody();
   const canvasEl = document.querySelector('canvas');
@@ -70,12 +44,12 @@ function getSnapshot() {
     mode: gameStore.getState().mode,
     currentCheckpointId: gameStore.getState().currentCheckpointId,
     unlockedCheckpoints: gameStore.getState().checkpoints.filter((cp) => cp.unlocked).map((cp) => cp.id),
-    frameloop: r3f?.frameloop,
-    renderFrame: r3f?.gl.info.render.frame,
+    frameloop: game ? (game.active ? 'always' : 'never') : undefined,
+    renderFrame: game?.app.graphicsDevice.renderVersion,
     hidden: document.hidden,
     scrollY: window.scrollY,
     activeElementId: (document.activeElement as HTMLElement)?.getAttribute('data-testid') || document.activeElement?.id,
-    playerPosition: player.position.toArray(),
+    playerPosition: [player.position.x, player.position.y, player.position.z],
     physicalTranslation: body?.translation(),
     isGrounded: player.isGrounded,
     markerLabels: markerEls.map((el) => {

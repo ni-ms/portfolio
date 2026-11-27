@@ -15,6 +15,7 @@ Play the individual WebM files below. T01–T08 show the previous QA pass in the
 | [T07](../docs/implementation/tickets/T07.md) | [Home scroll and cursor](recordings/T07-home-scroll-and-cursor.webm) | Headline reveal, pinned project panel in both directions, artwork hover, lime cursor, and smooth Parkour shortcut |
 | [T08](../docs/implementation/tickets/T08.md) | [Responsive routes and 404](recordings/T08-responsive-route-check.webm) | Mobile menu, About and Contact, browser Back, and a direct unknown route |
 | [Projects follow-up](../docs/implementation/reports/projects-github-repositories.md) | [GitHub repository grid](recordings/projects-github-repositories.webm) | Featured case study, the new GitHub grid, and both to-do apps |
+| [PlayCanvas migration](../docs/implementation/reports/playcanvas.md) | [Orbital station gameplay](recordings/playcanvas-station.webm) | Play from Home, jump, change camera, switch themes, and exit |
 | Project search | [Search GitHub projects](recordings/projects-github-search.webm) | Live filtering by name, description, and language, an empty result, and clearing the search |
 
 ## Chat request audit

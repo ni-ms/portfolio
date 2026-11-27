@@ -60,6 +60,7 @@ interface RouteSample {
   respawns: number;
   cameraDistance: number;
   unlocked: string[];
+  renderFrame?: number;
 }
 
 export function readRouteSample(page: Page): Promise<RouteSample> {
@@ -101,7 +102,12 @@ export async function routeControls(page: Page, touch: boolean) {
 }
 
 export async function enterFullCourse(page: Page, capture: boolean) {
-  await page.goto(`/tests/e2e/fixtures/gameplay-harness.html${capture ? '?capture=1' : ''}`);
+  await page.goto(`/tests/e2e/fixtures/gameplay-harness.html${capture ? '?capture=1' : ''}`, {waitUntil: 'domcontentloaded'});
+  // The preview button mounts before the assets, physics and first visible frame.
+  await page.waitForFunction(() => {
+    const preview = (window as Window & { __gameplay?: { snapshot: () => RouteSample } }).__gameplay?.snapshot();
+    return preview?.physical && (preview.renderFrame ?? 0) > 0;
+  });
   await page.getByTestId('enter-play-btn').click();
   if (capture && await page.getByTestId('inline-expand-btn').isVisible()) {
     await page.getByTestId('inline-expand-btn').click();
@@ -136,6 +142,11 @@ export async function runFullCourse(page: Page, useTouch: boolean, options: {
       let sample = origin;
       let peak = origin.physical.y;
       const [x, z, floor] = stage.target;
+      // A straight jump starts with the cross-axis already aligned. Under
+      // variable touch dispatch latency, chasing a few centimetres of lateral
+      // error in midair can push the capsule off a narrow catwalk.
+      const needsX = stage.jumpDelay === undefined || Math.abs(x - origin.physical.x) >= 0.18;
+      const needsZ = stage.jumpDelay === undefined || Math.abs(z - origin.physical.z) >= 0.18;
       const overTarget = (point: Point) => Math.abs(point.x - x) < 0.18 && Math.abs(point.z - z) < 0.18
         && Math.abs(point.y - floor) < 0.055;
       if (stage.jumpDelay !== undefined) await controls.hold(['Space']);
@@ -176,10 +187,10 @@ export async function runFullCourse(page: Page, useTouch: boolean, options: {
         if (Date.now() - started >= (stage.jumpDelay ?? 0)) {
           const dx = x - p.x - v.x * 0.058;
           const dz = z - p.z - v.z * 0.058;
-          if (dx > 0.08) next.push('KeyD');
-          if (dx < -0.08) next.push('KeyA');
-          if (dz > 0.08) next.push('KeyS');
-          if (dz < -0.08) next.push('KeyW');
+          if (needsX && dx > 0.08) next.push('KeyD');
+          if (needsX && dx < -0.08) next.push('KeyA');
+          if (needsZ && dz > 0.08) next.push('KeyS');
+          if (needsZ && dz < -0.08) next.push('KeyW');
         }
         if (stage.jumpDelay !== undefined && Date.now() - started < 240) next.push('Space');
         await controls.hold(next);

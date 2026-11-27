@@ -1,14 +1,10 @@
 import '../styles/home-game.css';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { StationDispatch } from './StationDispatch';
-import { ClimbDock } from './ClimbDock';
 import { Scene } from './Scene';
-import { PhysicsCourse } from './PhysicsCourse';
-import { PlayerController } from './PlayerController';
+import { GamePoster } from '../components/GamePoster';
 import { KeyboardControls } from './KeyboardControls';
 import { TouchControls } from './TouchControls';
 import { gameStore, useGameStore, registerGlobalNavigateHandler } from './gameStore';
-import { applyGameTheme } from './materials';
 import type { GameExperienceProps, Checkpoint } from '../types/game';
 
 function detectTouch() {
@@ -18,11 +14,6 @@ function detectTouch() {
     window.innerWidth <= 768 ||
     (window.innerHeight <= 500 && window.innerWidth <= 1024)
   );
-}
-
-function GameReady({ onReady }: { onReady: () => void }) {
-  useEffect(onReady, [onReady]);
-  return null;
 }
 
 export function GameExperience({
@@ -142,11 +133,6 @@ export function GameExperience({
       return () => registerGlobalNavigateHandler(null);
     }
   }, [onNavigate]);
-
-  // Synchronize theme with materials/lighting without restarting physics
-  useEffect(() => {
-    applyGameTheme(theme);
-  }, [theme]);
 
   // Handle overlay open/close: focus trapping, body scroll lock, scroll restoration
   useEffect(() => {
@@ -289,7 +275,6 @@ export function GameExperience({
   const isPlayActive = mode === 'play-inline' || mode === 'play-overlay';
   const isOverlay = mode === 'play-overlay';
   const isVisible = isDocVisible && (isOverlay || isIntersecting);
-  const isSimulating = isPlayActive && isVisible;
 
   const viewControl = <button type="button" className="station-view-button" data-testid="camera-toggle"
     aria-label={firstPerson ? 'Switch to third-person camera' : 'Switch to first-person camera'}
@@ -340,7 +325,6 @@ export function GameExperience({
         <Scene
           mode={mode}
           firstPerson={firstPerson}
-          physicsPaused={!isSimulating}
           theme={theme}
           isMobile={isTouchDevice}
           isDeterministicReview={isDeterministicReview}
@@ -354,13 +338,11 @@ export function GameExperience({
             }
           }}
           style={{ width: '100%', height: '100%' }}
-        >
-          <PhysicsCourse showVisuals={false} />
-          <ClimbDock />
-          <StationDispatch deterministic={isDeterministicReview} />
-          <PlayerController firstPerson={firstPerson && isPlayActive} />
-          {startPlaying && <GameReady onReady={markReady} />}
-        </Scene>
+          onReady={markReady}
+        />
+        {startPlaying && !ready && <div style={{position:'absolute',inset:0}}>
+          <GamePoster theme={theme} status="loading" onCancel={onStop} />
+        </div>}
         {isPlayActive && firstPerson && <div className="station-first-person" aria-hidden="true"><span className="station-reticle" /></div>}
       </div>
 

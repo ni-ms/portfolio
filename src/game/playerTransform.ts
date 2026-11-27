@@ -1,17 +1,17 @@
-import * as THREE from 'three';
+import { Vec3 } from 'playcanvas';
 
 export interface PlayerLiveTransform {
-  position: THREE.Vector3;
+  position: Vec3;
   rotationY: number;
-  linvel: THREE.Vector3;
+  linvel: Vec3;
   isGrounded: boolean;
 }
 
-// Global live player transform readable by CameraRig and inspection without React rerenders
+// Physics publishes the interpolated pose once per frame for both runner and camera.
 export const livePlayerTransform: PlayerLiveTransform = {
-  position: new THREE.Vector3(-3.5, 1.7, 3.5),
+  position: new Vec3(-3.5, 1.7, 3.5),
   rotationY: 0,
-  linvel: new THREE.Vector3(0, 0, 0),
+  linvel: new Vec3(0, 0, 0),
   isGrounded: true,
 };
 

@@ -11,23 +11,28 @@ test('camera tracks the interpolated runner on every moving frame', async ({page
   });
   await page.keyboard.down('KeyD');
   try {
-    const errors = await page.evaluate(async () => {
+    const motion = await page.evaluate(async () => {
       const game = (window as any).__gameplay;
-      const visibleBody = game.physics().rigidBodyStates.get(game.body().handle).object;
+      const cameraX: number[] = [];
       const samples: number[] = [];
       const start = performance.now();
       while (performance.now() - start < 1100) {
         await new Promise(requestAnimationFrame);
         const frame = game.snapshot();
         if (frame.v[0] > 3) {
-          samples.push(Math.hypot(frame.p[0] - visibleBody.position.x,
-            frame.p[1] - visibleBody.position.y, frame.p[2] - visibleBody.position.z));
+          const [x, y, z] = frame.runnerPosition;
+          samples.push(Math.hypot(frame.p[0] - x, frame.p[1] - y, frame.p[2] - z));
+          // At yaw zero the chase arm has no lateral offset. Compare both
+          // independently rendered scene nodes during the lateral run.
+          samples.push(Math.abs(frame.cameraPosition[0] - x));
+          cameraX.push(frame.cameraPosition[0]);
         }
       }
-      return samples;
+      return { errors: samples, cameraX };
     });
-    expect(errors.length).toBeGreaterThan(8);
-    expect(Math.max(...errors)).toBeLessThan(0.001);
+    expect(motion.cameraX.length).toBeGreaterThan(8);
+    expect(Math.max(...motion.cameraX) - Math.min(...motion.cameraX)).toBeGreaterThan(1);
+    expect(Math.max(...motion.errors)).toBeLessThan(0.001);
   } finally {
     await page.keyboard.up('KeyD');
   }

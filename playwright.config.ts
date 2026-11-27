@@ -10,6 +10,7 @@ export default defineConfig({
   reporter: 'list',
   use: {
     browserName: 'chromium',
+    channel: process.env.PLAYWRIGHT_CHANNEL,
     baseURL: 'http://localhost:3000',
     trace: 'off',
     video: 'off',

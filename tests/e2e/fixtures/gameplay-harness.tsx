@@ -1,38 +1,22 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { _roots } from '@react-three/fiber';
-import { Raycaster, Vector3 } from 'three';
+import { BoundingBox, Entity, Mat4, Ray, Vec3, type MeshInstance } from 'playcanvas';
+import { gameForCanvas } from '../../../src/game/playcanvas/runtime';
 import { GameExperience } from '../../../src/game/GameExperience';
 import { gameStore } from '../../../src/game/gameStore';
 import { livePlayerTransform } from '../../../src/game/playerTransform';
 import { CHECKPOINTS, COURSE_BOUNDS } from '../../../src/game/courseConfig';
 
-function root() {
-  return (_roots as any).get(document.querySelector('canvas'));
-}
-
-function physics() {
-  let result: any;
-  const visit = (fiber: any) => {
-    if (!fiber || result) return;
-    const value = fiber.memoizedProps?.value;
-    if (value?.world && value?.rigidBodyStates) {
-      result = value;
-      return;
-    }
-    visit(fiber.child);
-    visit(fiber.sibling);
-  };
-  visit(root()?.fiber?.current);
-  return result;
+function runtime() {
+  return gameForCanvas(document.querySelector('canvas'));
 }
 
 function body() {
-  let found: any;
-  physics()?.world.forEachRigidBody((rb: any) => {
-    if (rb.userData?.type === 'player') found = rb;
-  });
-  return found;
+  return runtime()?.physics.body;
+}
+
+function coords(v: { x: number; y: number; z: number }) {
+  return [v.x, v.y, v.z];
 }
 
 let respawns = 0;
@@ -44,7 +28,11 @@ gameStore.subscribe(() => {
 });
 
 function snapshot() {
-  const r = root()?.store?.getState();
+  const game = runtime();
+  const treads = game?.app.root.findByName('Station stair treads');
+  const camera = game?.camera.getPosition();
+  const runner = game?.runner.entity;
+  const knee = runner?.findByName('calf_l')?.getLocalRotation();
   const p = livePlayerTransform;
   const b = body();
   return {
@@ -54,23 +42,25 @@ function snapshot() {
     unlocked: gameStore.getState().checkpoints.filter((cp) => cp.unlocked).map((cp) => cp.id),
     input: { ...gameStore.getState().input },
     grounded: p.isGrounded,
-    p: p.position.toArray(),
-    v: p.linvel.toArray(),
+    p: coords(p.position),
+    v: coords(p.linvel),
     physical: b?.translation(),
     respawns,
-    cameraYaw: r?.camera.rotation.y,
-    runnerVisible: r?.scene.getObjectByName('Parkour runner')?.parent?.visible,
-    cameraDistance: r?.camera.position.distanceTo(p.position),
+    cameraYaw: game ? Math.atan2(-game.camera.forward.x, -game.camera.forward.z) : undefined,
+    runnerVisible: runner?.enabled,
+    cameraDistance: camera ? Math.hypot(camera.x - p.position.x, camera.y - p.position.y, camera.z - p.position.z) : undefined,
+    cameraPosition: camera && coords(camera),
+    runnerPosition: runner && coords(runner.getPosition()),
     physicalV: b?.linvel(),
-    frameloop: r?.frameloop,
+    frameloop: game ? (game.active ? 'always' : 'never') : undefined,
     hidden: document.hidden,
     visibility: document.visibilityState,
     rect: document.querySelector('.scene-canvas-container')?.getBoundingClientRect().toJSON(),
     canvas: document.querySelectorAll('canvas').length,
-    renderFrame: r?.gl.info.render.frame,
-    runnerPose: r?.scene.getObjectByName('Parkour runner')?.userData.pose,
-    runnerKnee: r?.scene.getObjectByName('Parkour runner')?.getObjectByName('calf_l')?.quaternion.toArray(),
-    landingDetails: Boolean(r?.scene.getObjectByName('Station decks')),
+    renderFrame: game?.app.graphicsDevice.renderVersion,
+    runnerPose: game?.runner.pose,
+    runnerKnee: knee && [knee.x, knee.y, knee.z, knee.w],
+    landingDetails: treads instanceof Entity && Boolean(treads.render?.meshInstances.length),
     locked: document.body.classList.contains('scroll-locked'),
     scrollY: window.scrollY,
     focus:
@@ -80,25 +70,51 @@ function snapshot() {
   };
 }
 
+const boundsByBatch = new WeakMap<MeshInstance, BoundingBox[]>();
+
+function treadBounds(batch: MeshInstance) {
+  const saved = boundsByBatch.get(batch);
+  if (saved) return saved;
+  const instances = batch.instancingData;
+  if (!instances?.vertexBuffer || !batch.mesh) return [];
+  const transforms = new Float32Array(instances.vertexBuffer.storage);
+  const bounds: BoundingBox[] = [];
+  const matrix = new Mat4();
+  for (let i = 0; i < instances.count; i++) {
+    matrix.data.set(transforms.subarray(16 * i, 16 * (i + 1)));
+    const box = new BoundingBox();
+    // The station's instanced stair treads are axis-aligned solid boxes.
+    box.setFromTransformedAabb(batch.mesh.aabb, matrix);
+    bounds.push(box);
+  }
+  boundsByBatch.set(batch, bounds);
+  return bounds;
+}
+
 function soles() {
-  const scene = root()?.store?.getState()?.scene;
-  const runner = scene?.getObjectByName('Parkour runner');
-  if (!runner) return [];
-  const treads = scene.getObjectsByProperty('name', 'Station stair treads');
-  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
-  return ['l', 'r'].map(side => {
-    const point = runner.getObjectByName(`Runner sole ${side}`).getWorldPosition(new Vector3());
-    ray.ray.origin.copy(point).y += 0.55;
-    ray.far = 0.86;
-    const tread = ray.intersectObjects(treads, true)[0]?.point.y;
-    return { y: point.y, tread };
+  const game = runtime();
+  if (!game) return [];
+  const treads = game.app.root.findByName('Station stair treads');
+  const batches = treads instanceof Entity ? treads.render?.meshInstances : undefined;
+  const bounds = batches?.flatMap(treadBounds) ?? [];
+  const ray = new Ray(new Vec3(), new Vec3(0, -1, 0));
+  const hit = new Vec3();
+  return game.runner.getSoles().map(sole => {
+    const point = sole.getPosition();
+    ray.origin.copy(point).y += 0.55;
+    let tread: number | undefined;
+    for (const box of bounds) {
+      if (box.intersectsRay(ray, hit) && ray.origin.y - hit.y <= 0.86 && (tread === undefined || hit.y > tread)) {
+        tread = hit.y;
+      }
+    }
+    return {y: point.y, tread};
   });
 }
 
 (window as any).__gameplay = {
   snapshot,
   soles,
-  physics,
   body,
   CHECKPOINTS,
   COURSE_BOUNDS,

@@ -58,3 +58,7 @@ Fixed coplanar structural faces, changed the lighting and material response, and
 ## Movement and route cleanup
 
 The player controller advances on the fixed physics clock, and the camera follows the rendered runner after interpolation. The Chrome tracking trace dropped from a 1.73–3.57 cm offset to zero in the sampled run. The launch, relay, transfer, gallery and climb junctions share revised visual and physical clearances. Three static regression tests guard landing, tread and handrail placement. The [recording and junction captures](qa/README.md#movement-and-route-cleanup) document the changes. Next action is owner review at the local Pages preview.
+
+## PlayCanvas migration
+
+The pre-migration checkpoint is `0107dbe`. Qlty reports zero findings. The new PlayCanvas renderer and fixed-step Rapier controller passed full-route keyboard and touch checks, production subpath loading, and four-cycle memory measurements. The [handoff](docs/implementation/reports/playcanvas.md) links the recording and results. All three initially failing browser cases passed after synchronizing the test driver. Next action is owner review of the production recording and local build.

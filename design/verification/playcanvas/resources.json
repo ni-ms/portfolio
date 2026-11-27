@@ -1,0 +1,152 @@
+{
+  "baselineCommit": "0107dbe",
+  "method": "1440x900 headless Chrome on Apple M4, local production build, reduced motion, 120 requestAnimationFrame intervals per expanded-play cycle, forced GC before heap samples.",
+  "baseline": {
+    "browser": "158.0.8127.37",
+    "renderer": {
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+      "width": 1440,
+      "height": 822
+    },
+    "cycles": [
+      {
+        "cycle": 1,
+        "frameIntervalsMs": {
+          "p50": 33.30000000000018,
+          "p95": 33.400000000000546
+        },
+        "playing": {
+          "jsHeapBytes": 19257224,
+          "backingStorageBytes": 7581477
+        },
+        "afterExit": {
+          "jsHeapBytes": 14466376,
+          "backingStorageBytes": 6289189
+        },
+        "remainingCanvases": 0
+      },
+      {
+        "cycle": 2,
+        "frameIntervalsMs": {
+          "p50": 33.30000000000109,
+          "p95": 33.400000000001455
+        },
+        "playing": {
+          "jsHeapBytes": 20203704,
+          "backingStorageBytes": 7581568
+        },
+        "afterExit": {
+          "jsHeapBytes": 15309060,
+          "backingStorageBytes": 6289280
+        },
+        "remainingCanvases": 0
+      },
+      {
+        "cycle": 3,
+        "frameIntervalsMs": {
+          "p50": 33.30000000000109,
+          "p95": 33.400000000001455
+        },
+        "playing": {
+          "jsHeapBytes": 20965888,
+          "backingStorageBytes": 7581568
+        },
+        "afterExit": {
+          "jsHeapBytes": 16045600,
+          "backingStorageBytes": 6289280
+        },
+        "remainingCanvases": 0
+      },
+      {
+        "cycle": 4,
+        "frameIntervalsMs": {
+          "p50": 33.29999999999927,
+          "p95": 33.400000000001455
+        },
+        "playing": {
+          "jsHeapBytes": 21466176,
+          "backingStorageBytes": 7581568
+        },
+        "afterExit": {
+          "jsHeapBytes": 16499044,
+          "backingStorageBytes": 6289280
+        },
+        "remainingCanvases": 0
+      }
+    ]
+  },
+  "playcanvas": {
+    "browser": "158.0.8127.37",
+    "renderer": {
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+      "width": 1440,
+      "height": 823
+    },
+    "cycles": [
+      {
+        "cycle": 1,
+        "frameIntervalsMs": {
+          "p50": 33.30000000000018,
+          "p95": 33.400000000000546
+        },
+        "playing": {
+          "jsHeapBytes": 16838632,
+          "backingStorageBytes": 8499416
+        },
+        "afterExit": {
+          "jsHeapBytes": 12722368,
+          "backingStorageBytes": 3948297
+        },
+        "remainingCanvases": 0
+      },
+      {
+        "cycle": 2,
+        "frameIntervalsMs": {
+          "p50": 33.30000000000109,
+          "p95": 33.400000000001455
+        },
+        "playing": {
+          "jsHeapBytes": 17562252,
+          "backingStorageBytes": 8499416
+        },
+        "afterExit": {
+          "jsHeapBytes": 13268704,
+          "backingStorageBytes": 3948297
+        },
+        "remainingCanvases": 0
+      },
+      {
+        "cycle": 3,
+        "frameIntervalsMs": {
+          "p50": 33.30000000000109,
+          "p95": 33.400000000001455
+        },
+        "playing": {
+          "jsHeapBytes": 17844872,
+          "backingStorageBytes": 8499416
+        },
+        "afterExit": {
+          "jsHeapBytes": 13586312,
+          "backingStorageBytes": 3948297
+        },
+        "remainingCanvases": 0
+      },
+      {
+        "cycle": 4,
+        "frameIntervalsMs": {
+          "p50": 33.29999999999927,
+          "p95": 33.400000000001455
+        },
+        "playing": {
+          "jsHeapBytes": 18066048,
+          "backingStorageBytes": 8499416
+        },
+        "afterExit": {
+          "jsHeapBytes": 13772208,
+          "backingStorageBytes": 3948297
+        },
+        "remainingCanvases": 0
+      }
+    ]
+  }
+}

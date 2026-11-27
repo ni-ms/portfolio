@@ -1,7 +1,5 @@
 import React from 'react';
 import { Scene } from './Scene';
-import { PhysicsCourse } from './PhysicsCourse';
-import { PlayerController } from './PlayerController';
 import { KeyboardControls } from './KeyboardControls';
 import { useGameStore } from './gameStore';
 import type { GameMode } from '../types/game';
@@ -45,10 +43,7 @@ export const DioramaCanvas: React.FC<DioramaCanvasProps> = ({
         onSelectCheckpoint={onSelectCheckpoint}
         className={className}
         style={style}
-      >
-          <PhysicsCourse showVisuals={false} />
-          <PlayerController />
-      </Scene>
+      />
     </>
   );
 };

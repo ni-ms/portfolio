@@ -97,6 +97,23 @@ def add_clips(animations, node_indices, source, copy_accessor, names):
         animations.append(animation)
 
 
+def runner_mesh_roots(document, mannequin):
+    """Give each skinned material its own render node while sharing all buffers and joints."""
+    node = document['nodes'][mannequin]
+    mesh = document['meshes'][node['mesh']]
+    first, *additional = mesh['primitives']
+    mesh['primitives'] = [first]
+    roots = [mannequin]
+    # PlayCanvas 2.24 acquires a skin reference twice for sibling primitives on
+    # one render component. Separate nodes give each acquisition one owner.
+    for primitive in additional:
+        name = document['materials'][primitive['material']]['name']
+        roots.append(len(document['nodes']))
+        document['nodes'].append({**node, 'name': name, 'mesh': len(document['meshes'])})
+        document['meshes'].append({'name': name, 'primitives': [primitive]})
+    return roots
+
+
 def export_runner():
     with ZipFile(ASSETS / 'Universal Animation Library[Standard].zip') as archive:
         entry = next(name for name in archive.namelist() if name.endswith('/UAL1_Standard.glb'))
@@ -133,7 +150,7 @@ def export_runner():
     armature = out['nodes'][node_indices['Armature']]
     mannequin = node_indices['Mannequin']
     armature['children'].remove(mannequin)
-    roots.append(mannequin)
+    roots.extend(runner_mesh_roots(out, mannequin))
     target.save('runner.glb', roots)
 
 

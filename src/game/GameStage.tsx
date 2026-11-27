@@ -1,16 +1,8 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { useGLTF } from '@react-three/drei';
 import { GamePoster } from '../components/GamePoster';
-import { sitePath } from '../routing/sitePath';
 import "../styles/home-game.css";
 import { GameExperience } from './GameExperience';
 import { gameStore, useGameStore } from './gameStore';
-import { RUNNER_ASSET } from './runnerAnimation';
-
-// This module is loaded by Play. Start both models before the scene mounts.
-for (const model of [RUNNER_ASSET, '/station/env-00.glb']) {
-  useGLTF.preload(sitePath(model), false, false);
-}
 
 export default function GameStage({
   theme = 'dark',

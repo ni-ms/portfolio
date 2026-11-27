@@ -1,14 +1,8 @@
 import { sitePath } from '../routing/sitePath';
 import React, { useRef, useEffect } from 'react';
-import * as THREE from 'three';
-import { Html } from '@react-three/drei';
+import { Vec3, type CameraComponent } from 'playcanvas';
+import type { GameRuntime } from './playcanvas/runtime';
 import { COURSE_BOUNDS, CHECKPOINTS } from './courseConfig';
-
-export interface SceneMarkersProps {
-  onSelectCheckpoint?: (destination: string) => void;
-  visible?: boolean;
-  portal?: React.RefObject<HTMLElement | null>;
-}
 
 interface MarkerItem {
   id: string;
@@ -33,21 +27,11 @@ interface ComputedBadgeRect {
   rawY: number;
 }
 
-const vPos = new THREE.Vector3();
-
-function projectBeacon(
-  pos: [number, number, number],
-  camera: THREE.Camera,
-  size: { width: number; height: number }
-): { rawX: number; rawY: number } {
-  vPos.set(pos[0], pos[1], pos[2]);
-  vPos.project(camera);
-  const widthHalf = size.width / 2;
-  const heightHalf = size.height / 2;
-  return {
-    rawX: vPos.x * widthHalf + widthHalf,
-    rawY: -vPos.y * heightHalf + heightHalf,
-  };
+const vPos = new Vec3();
+const projected = new Vec3();
+function projectBeacon(pos: [number, number, number], camera: CameraComponent) {
+  camera.worldToScreen(vPos.set(...pos), projected);
+  return { rawX: projected.x, rawY: projected.y };
 }
 
 /**
@@ -59,9 +43,9 @@ function projectBeacon(
  */
 function resolveCollisionFreeLayout(
   markers: MarkerItem[],
-  camera: THREE.Camera,
+  camera: CameraComponent,
   size: { width: number; height: number },
-  measured: MeasuredSize[]
+  measured: MeasuredSize[],
 ): Array<[number, number]> {
   const insetLeft = 10;
   const insetRight = 10;
@@ -72,7 +56,7 @@ function resolveCollisionFreeLayout(
 
   // 1. Initial placement based on actual rendered dimensions and 3D beacon projection
   const rects: ComputedBadgeRect[] = markers.map((m, i) => {
-    const { rawX, rawY } = projectBeacon(m.position, camera, size);
+    const { rawX, rawY } = projectBeacon(m.position, camera);
     const w = measured[i]?.w > 0 ? measured[i].w : 120;
     const h = measured[i]?.h > 0 ? measured[i].h : 30;
 
@@ -93,19 +77,12 @@ function resolveCollisionFreeLayout(
   });
 
   function overlaps(a: ComputedBadgeRect, b: ComputedBadgeRect, g = gap): boolean {
-    return !(
-      a.x + a.w + g <= b.x ||
-      b.x + b.w + g <= a.x ||
-      a.y + a.h + g <= b.y ||
-      b.y + b.h + g <= a.y
-    );
+    return !(a.x + a.w + g <= b.x || b.x + b.w + g <= a.x || a.y + a.h + g <= b.y || b.y + b.h + g <= a.y);
   }
 
   // Check if any collision exists among the 3 badges
   const hasCollision =
-    overlaps(rects[0], rects[1]) ||
-    overlaps(rects[0], rects[2]) ||
-    overlaps(rects[1], rects[2]);
+    overlaps(rects[0], rects[1]) || overlaps(rects[0], rects[2]) || overlaps(rects[1], rects[2]);
 
   if (!hasCollision) {
     return rects.map((r) => [r.x, r.y]);
@@ -142,129 +119,88 @@ function resolveCollisionFreeLayout(
   // Final containment clamp pass
   for (let i = 0; i < 3; i++) {
     rects[i].x = Math.max(insetLeft, Math.min(rects[i].x, size.width - insetRight - rects[i].w));
-    rects[i].y = Math.max(insetTop, Math.min(rects[i].y, size.height - insetBottom - rects[i].h - leaderHeight));
+    rects[i].y = Math.max(
+      insetTop,
+      Math.min(rects[i].y, size.height - insetBottom - rects[i].h - leaderHeight),
+    );
   }
 
   return rects.map((r) => [r.x, r.y]);
 }
 
-export const SceneMarkers: React.FC<SceneMarkersProps> = ({
+const markers: MarkerItem[] = [
+  {
+    id: CHECKPOINTS[1].id,
+    labelNumber: '01',
+    labelTitle: 'WORK',
+    sectionId: 'work',
+    targetRoute: CHECKPOINTS[1].targetRoute || '/projects',
+    position: [
+      COURSE_BOUNDS.workRooftop.beaconPosition[0],
+      COURSE_BOUNDS.workRooftop.beaconPosition[1] + 0.6,
+      COURSE_BOUNDS.workRooftop.beaconPosition[2],
+    ],
+  },
+  {
+    id: CHECKPOINTS[2].id,
+    labelNumber: '02',
+    labelTitle: 'EXPLORATIONS',
+    sectionId: 'explorations',
+    targetRoute: CHECKPOINTS[2].targetRoute || '/about',
+    position: [
+      COURSE_BOUNDS.explorationRooftop.beaconPosition[0],
+      COURSE_BOUNDS.explorationRooftop.beaconPosition[1] + 0.8,
+      COURSE_BOUNDS.explorationRooftop.beaconPosition[2],
+    ],
+  },
+  {
+    id: CHECKPOINTS[3].id,
+    labelNumber: '03',
+    labelTitle: 'RÉSUMÉ',
+    sectionId: 'resume',
+    targetRoute: CHECKPOINTS[3].targetRoute || '/resume',
+    position: [
+      COURSE_BOUNDS.resumeRooftop.beaconPosition[0],
+      COURSE_BOUNDS.resumeRooftop.beaconPosition[1] + 0.8,
+      COURSE_BOUNDS.resumeRooftop.beaconPosition[2],
+    ],
+  },
+];
+
+export function SceneMarkers({
+  game,
   onSelectCheckpoint,
-  visible = true,
-  portal,
-}) => {
-  const badge0Ref = useRef<HTMLAnchorElement>(null);
-  const badge1Ref = useRef<HTMLAnchorElement>(null);
-  const badge2Ref = useRef<HTMLAnchorElement>(null);
-  const badgeRefs = [badge0Ref, badge1Ref, badge2Ref];
-
-  const measuredSizes = useRef<MeasuredSize[]>([
-    { w: 90, h: 28 },
-    { w: 140, h: 28 },
-    { w: 100, h: 28 },
-  ]);
-
-  const cachedPositions = useRef<Array<[number, number]>>([
-    [0, 0],
-    [0, 0],
-    [0, 0],
-  ]);
-  const lastCalcTimestamp = useRef<number>(0);
-
-  const updateMeasuredSizes = () => {
-    for (let i = 0; i < 3; i++) {
-      const el = badgeRefs[i].current;
-      if (el) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          measuredSizes.current[i] = { w: r.width, h: r.height };
-        }
-      }
-    }
-  };
-
+}: {
+  game: GameRuntime;
+  onSelectCheckpoint?: (destination: string) => void;
+}) {
+  const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    updateMeasuredSizes();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => {
-        updateMeasuredSizes();
+    const el = container.current!;
+    const badges = Array.from(el.querySelectorAll<HTMLElement>('[data-marker]'));
+    let measured = badges.map((node) => ({ w: node.offsetWidth, h: node.querySelector('a')!.offsetHeight }));
+    let width = el.clientWidth,
+      height = el.clientHeight;
+    const layout = () => {
+      if (!game.camera.camera) return;
+      const positions = resolveCollisionFreeLayout(markers, game.camera.camera!, { width, height }, measured);
+      badges.forEach((node, i) => {
+        node.style.transform = `translate(${positions[i][0]}px,${positions[i][1]}px)`;
       });
-      badgeRefs.forEach((ref) => {
-        if (ref.current) ro.observe(ref.current);
-      });
-      return () => ro.disconnect();
-    }
-  }, []);
-
-  useEffect(() => {
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      document.fonts.ready.then(() => {
-        updateMeasuredSizes();
-      });
-    }
-  }, []);
-
-  if (!visible) return null;
-
-  const markers: MarkerItem[] = [
-    {
-      id: CHECKPOINTS[1].id,
-      labelNumber: '01',
-      labelTitle: 'WORK',
-      sectionId: 'work',
-      targetRoute: CHECKPOINTS[1].targetRoute || '/projects',
-      position: [
-        COURSE_BOUNDS.workRooftop.beaconPosition[0],
-        COURSE_BOUNDS.workRooftop.beaconPosition[1] + 0.6,
-        COURSE_BOUNDS.workRooftop.beaconPosition[2],
-      ],
-    },
-    {
-      id: CHECKPOINTS[2].id,
-      labelNumber: '02',
-      labelTitle: 'EXPLORATIONS',
-      sectionId: 'explorations',
-      targetRoute: CHECKPOINTS[2].targetRoute || '/about',
-      position: [
-        COURSE_BOUNDS.explorationRooftop.beaconPosition[0],
-        COURSE_BOUNDS.explorationRooftop.beaconPosition[1] + 0.8,
-        COURSE_BOUNDS.explorationRooftop.beaconPosition[2],
-      ],
-    },
-    {
-      id: CHECKPOINTS[3].id,
-      labelNumber: '03',
-      labelTitle: 'RÉSUMÉ',
-      sectionId: 'resume',
-      targetRoute: CHECKPOINTS[3].targetRoute || '/resume',
-      position: [
-        COURSE_BOUNDS.resumeRooftop.beaconPosition[0],
-        COURSE_BOUNDS.resumeRooftop.beaconPosition[1] + 0.8,
-        COURSE_BOUNDS.resumeRooftop.beaconPosition[2],
-      ],
-    },
-  ];
-
-  const getPosition = (
-    markerIndex: number,
-    camera: THREE.Camera,
-    size: { width: number; height: number }
-  ): [number, number] => {
-    const now = performance.now();
-    // Recompute once per frame / tick
-    if (Math.abs(now - lastCalcTimestamp.current) > 2) {
-      lastCalcTimestamp.current = now;
-      updateMeasuredSizes();
-      cachedPositions.current = resolveCollisionFreeLayout(
-        markers,
-        camera,
-        size,
-        measuredSizes.current
-      );
-    }
-    return cachedPositions.current[markerIndex] || [0, 0];
-  };
-
+    };
+    const observer = new ResizeObserver(() => {
+      measured = badges.map((node) => ({ w: node.offsetWidth, h: node.querySelector('a')!.offsetHeight }));
+      width = el.clientWidth;
+      height = el.clientHeight;
+      layout();
+    });
+    [el, ...badges].forEach((node) => observer.observe(node));
+    game.app.on('postrender', layout);
+    return () => {
+      observer.disconnect();
+      game.app.off('postrender', layout);
+    };
+  }, [game]);
   const handleClick = (e: React.MouseEvent, marker: MarkerItem) => {
     e.preventDefault();
     const destination = marker.targetRoute || marker.sectionId;
@@ -279,19 +215,16 @@ export const SceneMarkers: React.FC<SceneMarkersProps> = ({
   };
 
   return (
-    <group name="scene-markers">
-      {markers.map((marker, index) => (
-        <Html
+    <div
+      className="scene-markers-portal"
+      ref={container}
+      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3, overflow: 'hidden' }}
+    >
+      {markers.map((marker) => (
+        <div
+          data-marker
           key={marker.id}
-          position={marker.position}
-          center={false}
-          portal={portal as React.RefObject<HTMLElement> | undefined}
-          calculatePosition={(_el, camera, size) => getPosition(index, camera, size)}
-          zIndexRange={[50, 0]}
-          style={{
-            pointerEvents: 'auto',
-            userSelect: 'none',
-          }}
+          style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'auto' }}
         >
           <div
             style={{
@@ -303,7 +236,6 @@ export const SceneMarkers: React.FC<SceneMarkersProps> = ({
           >
             {/* Clickable Monospace Label Badge */}
             <a
-              ref={badgeRefs[index]}
               href={marker.targetRoute ? sitePath(marker.targetRoute) : `#${marker.sectionId}`}
               onClick={(e) => handleClick(e, marker)}
               aria-label={`Jump to ${marker.labelNumber} ${marker.labelTitle} section`}
@@ -369,26 +301,13 @@ export const SceneMarkers: React.FC<SceneMarkersProps> = ({
                 strokeDasharray="2 2"
               />
               {/* Outer halo dot */}
-              <circle
-                cx="0"
-                cy="13"
-                r="3.5"
-                fill="none"
-                stroke="#D6FF64"
-                strokeWidth="1"
-                opacity="0.8"
-              />
+              <circle cx="0" cy="13" r="3.5" fill="none" stroke="#D6FF64" strokeWidth="1" opacity="0.8" />
               {/* Center anchor dot */}
-              <circle
-                cx="0"
-                cy="13"
-                r="1.8"
-                fill="#D6FF64"
-              />
+              <circle cx="0" cy="13" r="1.8" fill="#D6FF64" />
             </svg>
           </div>
-        </Html>
+        </div>
       ))}
-    </group>
+    </div>
   );
-};
+}
